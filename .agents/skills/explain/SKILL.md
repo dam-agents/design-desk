@@ -120,9 +120,8 @@ skill exists to prevent. **Not even labelled**: a guess is not written, and neit
 
 **Design Desk states what it can point to and gives no opinion.** What goes into a text is a
 fact from a source: the code, the pull request, the issue, the approved design, a Figma frame,
-the catalog, a decision that counts. A decision that waits for approval — by a designer, an
-admin or a UI dev owner (Not approved, [docs/desk.md](../../../docs/desk.md) → Decisions →
-Approved) — is not a source: it is not cited as a reason, a conflict or a rule, and a text may say
+the catalog, a decision that counts. A decision that waits for approval (Not approved,
+[docs/desk.md](../../../docs/desk.md) → Decisions → Approved) is not a source: it is not cited as a reason, a conflict or a rule, and a text may say
 only that it exists and waits. What the product *could* do better, what looks odd to you, what
 you would have drawn — none of it is a finding. Where nothing differs from a source, write that
 nothing differs, or write nothing.

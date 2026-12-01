@@ -3254,6 +3254,10 @@ test("a request lists the pull requests that may build it, until Link or Not thi
   assert.deepEqual([s.getCard(r.id).may_build_prs.map((x) => x.card), s.getCard(r.id).build_prs.map((x) => x.card)], [[two.id], [one.id]], "Link moves it to the Build lines");
   s.linkBuild(two.id, lou, r.id, false);
   assert.deepEqual(s.getCard(r.id).may_build_prs, [], "Not this one takes it off");
+  pr(72);
+  assert.deepEqual(s.getCard(r.id).may_build_prs.map((x) => x.pr), [72]);
+  s.act(r.id, { email: "lee@example.com", role: "admin" }, "reopen");
+  assert.deepEqual([s.getCard(r.id).approved, s.getCard(r.id).may_build_prs], [undefined, []], "reopened, no longer approved: no suggestion to link");
 });
 
 // docs/watch.md → A new push: a difference that gains its element card, or loses it, is the same

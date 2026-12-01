@@ -6965,13 +6965,12 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   // In the request's status box (`brief`) it is one line beside the ways on: the state already says developers.
   function sentBox(c, more = "", brief = false) {
     const url = c.spec?.issue_url || c.spec?.pr_url, sent = c.status === "handed-off";
-    // Not sent yet: only a pull request that may build it, should one show.
-    if (!url && !sent) return buildSection(c);
+    if (!url && !sent) return "";
     const m = url && /\/(issues|pull)\/(\d+)/.exec(url);
     const what = m ? `${m[1] === "pull" ? "PR" : "Issue"} #${m[2]}` : c.spec?.pr_url ? "The pull request" : "The issue";
     const card = c.sent_card && S.cards.find((x) => x.id === c.sent_card);
     return `<div class="sent"><b>${brief ? `Sent${sent && c.updated ? ` ${esc(day(c.updated))}` : ""}` : `Sent to developers${sent && c.updated ? ` on ${esc(day(c.updated))}` : ""}`}</b>
-      ${followWork(url, c, what, card)}${buildSection(c)}${more ? `<div class="actions">${more}</div>` : ""}</div>`;
+      ${followWork(url, c, what, card)}${sent ? buildSection(c) : ""}${more ? `<div class="actions">${more}</div>` : ""}</div>`;
   }
   // Where the work stands on GitHub, as the Desk's copy has it (docs/desk.md → GitHub on the
   // Desk): the issue's state, who has it, its labels, and every pull request that builds it.
@@ -7013,10 +7012,11 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   // title, how it compares with the design and its card on PR Changes (the server's `build_prs`), then
   // any other the spec's issue lists on GitHub; None yet while none does (docs/desk-page.md → Designs).
   // Below them, each pull request that only may build it, with Design Desk's reason and Link / Not
-  // this one for who may mark a change For Developers handled, as on the change's own card.
+  // this one for who may mark a change For Developers handled, as on the change's own card; a request
+  // not sent yet shows only those, in its status box. Link needs the design approved, as the store does.
   function buildSection(c) {
     if (c.kind !== "request" || c.send) return "";
-    const may = can("handle-small"), maybe = (c.may_build_prs || []).map((x) => {
+    const may = can("handle-small") && Boolean(c.approved), maybe = (c.may_build_prs || []).map((x) => {
       const ch = S.cards.find((y) => y.id === x.card) || { id: x.card, title: x.title };
       const acts = may ? `<span class="actions"><button class="btn small" data-build-change="${esc(x.card)}" data-build-link="${esc(c.id)}" title="It builds this design: Design Desk compares it with the design">Link</button><button class="btn small" data-build-change="${esc(x.card)}" data-not-builds="${esc(c.id)}" title="It does not build this design: the suggestion goes, and is not made again">Not this one</button></span>` : "";
       return `<div class="maybe-build"><p><b>May build ${esc(c.id)}</b>: ${x.url ? fwGh(x.url, x.pr ? `PR #${x.pr}` : "Pull request") : esc(x.pr ? `PR #${x.pr}` : "A pull request")}${x.title ? ` <span class="ttl">${esc(x.title)}</span>` : ""}, ${fwDesk(ch, "PR Changes")}. ${txt(x.reason)}</p>${acts}</div>`;

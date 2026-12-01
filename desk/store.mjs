@@ -698,7 +698,8 @@ export class Store {
   buildOf(r, index = null) {
     index ||= this.buildsIndex();
     const list = this.buildsByRequest(index).get(r.id) || [];
-    const may = Object.values(this.db.cards).filter((c) => c.kind === "change" && (c.may_build || []).some((x) => x.request === r.id) && this.linkOf(c, index)?.r.id !== r.id)
+    // A suggestion counts only for a design still approved: Link refuses any other (linkBuild).
+    const may = !r.approved ? [] : Object.values(this.db.cards).filter((c) => c.kind === "change" && (c.may_build || []).some((x) => x.request === r.id) && this.linkOf(c, index)?.r.id !== r.id)
       .sort((a, b) => b.updated.localeCompare(a.updated)).map((c) => {
         const src = c.source || {}, gh = own(this.db.github, prKey(c) || "");
         return { card: c.id, title: c.title, pr: src.pr ?? null, repo: src.repo || null, url: src.url || null, state: prStateOf(c, gh), reason: c.may_build.find((x) => x.request === r.id).reason };
@@ -1260,7 +1261,7 @@ export class Store {
   // last read, which the watch run works through (docs/watch.md → Comments on GitHub).
   putGithub(records) {
     if (!Array.isArray(records) || !records.length || records.length > GH.perWrite) throw bad(`records: a list of 1 to ${GH.perWrite}`);
-    const fresh = [];
+    const fresh = [], settled = [];
     for (const x of records) {
       const key = String(x?.key || "").toLowerCase();
       if (!GH_KEY.test(key)) throw bad(`records: "${x?.key}" is not owner/repo#number`);
@@ -1302,9 +1303,20 @@ export class Store {
         else this.judgeNext(r, head);
       }
       if (own(this.db.gh_failed, key)) delete this.db.gh_failed[key];
-      // A pull request read merged or closed may be the last that builds a design: it is done now.
-      if (x.kind === "pr" && /^(merged|closed)$/i.test(this.db.github[key].state || "")) for (const id of this.cardsOf(key)) this.shipFrom(this.db.cards[id]);
+      // A pull request read merged or closed may be the last that builds a design: asked below, once.
+      if (x.kind === "pr" && /^(merged|closed)$/i.test(this.db.github[key].state || "")) settled.push(key);
       if (added.length) fresh.push({ key, cards: this.cardsOf(key), comments: added });
+    }
+    // One index for the whole read, and each design asked once, whatever the number of its pull requests read.
+    if (settled.length) {
+      const keys = new Set(settled), index = this.buildsIndex(), by = this.buildsByRequest(index), asked = new Set();
+      for (const c of Object.values(this.db.cards)) {
+        if (c.kind !== "change" || !keys.has(prKey(c))) continue;
+        const r = this.linkOf(c, index)?.r;
+        if (!r || asked.has(r.id)) continue;
+        asked.add(r.id);
+        this.shipFrom(c, index, by);
+      }
     }
     const all = Object.values(this.db.github);
     if (all.length > GH.records) for (const x of all.sort((a, b) => a.fetched.localeCompare(b.fetched)).slice(0, all.length - GH.records)) delete this.db.github[x.key];
@@ -3100,12 +3112,14 @@ export class Store {
   // at least (docs/desk-page.md → Designs): one merged builds it when its pull request is the
   // spec's, a person linked it (Link), or its check is against that design — and no merged one has
   // a difference from it still open. Each write of a change that builds it, and each read of its
-  // pull request's state, asks again. Without saving: the caller saves.
-  shipFrom(next) {
+  // pull request's state, asks again; a read of many passes its one `index` and `by`. Without
+  // saving: the caller saves.
+  shipFrom(next, index = null, by = null) {
     if (next?.kind !== "change" || !["merged", "closed"].includes(prStateOf(next, own(this.db.github, prKey(next) || "")))) return;
-    const index = this.buildsIndex(), r = this.linkOf(next, index)?.r;
+    index ||= this.buildsIndex();
+    const r = this.linkOf(next, index)?.r;
     if (r?.kind !== "request") return;
-    const list = this.buildsByRequest(index).get(r.id) || [];
+    const list = (by || this.buildsByRequest(index)).get(r.id) || [];
     if (list.some((x) => ["open", "draft"].includes(x.state))) return;
     const merged = list.filter((x) => x.state === "merged").map((x) => this.db.cards[x.card]);
     const check = (c) => (c.design_check?.request === r.id ? c.design_check : null);

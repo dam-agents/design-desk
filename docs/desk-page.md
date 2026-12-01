@@ -302,8 +302,8 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   who may approve it ([desk.md](desk.md) → Taking an approval back; full mode's ⋯ too), **Close…** or **Reopen** on a request
   — on one sent to developers, first **Mark as shipped** while it is In dev and **Not shipped yet** once
   it is Shipped, for whoever marks a design done (`built`: a developer, a UI dev owner, an admin;
-  `POST /api/cards/R-<n>/built`): the store marks it built by itself when a merged change that builds it
-  arrives ([Designs](#designs)), so this is the fallback when nothing links the two —, **Turn into a design request** on a
+  `POST /api/cards/R-<n>/built`): the store marks it built by itself once every pull request that builds it
+  is merged or closed ([Designs](#designs)), so this is the fallback when nothing links the two —, **Turn into a design request** on a
   change (and **Undo approval** on one approved), and **Open on GitHub** where there is a link. No vote buttons, rename or For Developers
   move (Send to design is the one move to For Designers). Under the head the page reads one way for both kinds: a short lead — a request's `gist`,
   Design Desk's few plain sentences on the problem and what will be done ([requests.md](requests.md)
@@ -809,8 +809,8 @@ builds it (`build_prs: [{card, title, pr, repo, url, state, how, verdict, differ
 differences** open, ", M fine as built"; **Fine as built** with none open) and its card on PR Changes — then any other pull request its issue lists on GitHub;
 **None yet** while none does; below them each pull request that only may build it (`may_build_prs:
 [{card, title, pr, repo, url, state, reason}]`) reads **May build R-<n>**: the pull request, its card,
-the reason, with **Link** and **Not this one**, as on its change card — on a request approved and not
-sent yet too. A change that builds one says **Builds R-<n>** with its link
+the reason, with **Link** and **Not this one**, as on its change card, while the request is approved
+(a request approved and not sent yet shows them in its status box). A change that builds one says **Builds R-<n>** with its link
 (`builds: {card, title, url, how}`; once linked by a person, who, and **Not this one**); each
 suggestion reads **May build R-<n>**: its reason, with **Link** and **Not this one** for who may
 ([desk.md](desk.md) → GitHub on the Desk).

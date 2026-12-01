@@ -480,7 +480,8 @@ no Environment outlives its request. Decisions recorded from it stay.
 
 Requests sent to developers, for the roles that build them ([desk-page.md](desk-page.md#designs)).
 A thread with `dev: true` on one is between a developer and the designer: answer nothing on it.
-The store marks a design done when a merged change card that builds it is written.
+The store marks a design done once every pull request that builds it is merged or closed, one
+merged at least, and no merged one differs from it ([desk-page.md](desk-page.md#designs)).
 
 ## Claims
 

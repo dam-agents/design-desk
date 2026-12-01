@@ -3224,6 +3224,7 @@ test("linked builds: the request's Build section and Build state, the change's B
   await desk.click('#detail .build-sec [data-not-builds="R-2"]');
   await desk.waitForFunction(() => window.posts.length === 2);
   assert.deepEqual(await desk.evaluate(() => window.posts.splice(0)), [{ path: "/api/cards/P-2/build-link", body: { request: "R-2", link: true } }, { path: "/api/cards/P-2/build-link", body: { request: "R-2", link: false } }], "Link and Not this one on the request act on its pull request's change");
+
   assert.equal(await desk.evaluate(() => [...document.querySelectorAll("#list .row")].find((r) => r.querySelector('[data-card="R-1"]'))?.querySelector(".sdot .w")?.textContent ?? "not listed"), "Build", "the list's state word");
 
   await go("P-1");
@@ -3240,6 +3241,23 @@ test("linked builds: the request's Build section and Build state, the change's B
   await desk.click('[data-tab="designs"]');
   await desk.waitForSelector('#list [data-card="R-1"]');
   assert.deepEqual(await desk.$$eval("#list .row .open", (xs) => xs.map((x) => [x.dataset.card, x.querySelector(".bchip")?.textContent || ""])), [["R-1", "Build"], ["R-2", ""]], "To build says Build on its row");
+}));
+
+// docs/desk-page.md → Designs: a request approved and not sent shows a suggestion once, in its
+// status box; one no longer approved offers no Link, which the store would refuse.
+const NOT_SENT = (me) => LINKED(me).replace('  { id: "P-1", kind: "change", title: "Spend column"', `  { id: "R-3", kind: "request", title: "Not sent", status: "spec", updated: at, triage, created_by: bob, approved: { by: bob, at }, build_prs: [],
+    may_build_prs: [{ card: "P-2", title: "Agents table", pr: 51, repo: "acme/w", url: "https://github.com/acme/w/pull/51", state: "open", reason: "Same table." }] },
+  { id: "R-4", kind: "request", title: "Reopened", status: "variants", updated: at, triage, created_by: bob, build_prs: [],
+    may_build_prs: [{ card: "P-2", title: "Agents table", pr: 51, repo: "acme/w", url: "https://github.com/acme/w/pull/51", state: "open", reason: "Same table." }] },
+  { id: "P-1", kind: "change", title: "Spend column"`);
+test("linked builds: a request not sent shows its suggestion once; one no longer approved offers no Link", (t) => open(t, NOT_SENT(LINKER), async (desk) => {
+  const base = desk.url().replace(/[?#].*$/, "");
+  const go = async (id, ready) => { await desk.goto(`${base}#${id}`); await desk.waitForFunction(([n, sel]) => document.querySelector("#detail h2 .num")?.textContent === n && (!sel || document.querySelector(sel)), [id, ready]); };
+  await go("R-3", "#detail .build-sec");
+  assert.deepEqual([await desk.locator("#detail .build-sec").count(), await desk.locator('#detail [data-build-link="R-3"]').count()], [1, 1], "approved and not sent: one Build section, with the suggestion alone");
+  assert.doesNotMatch(await desk.textContent("#detail .build-sec"), /None yet/);
+  await go("R-4", "#detail .maybe-build");
+  assert.equal(await desk.locator("#detail [data-build-link], #detail [data-not-builds]").count(), 0, "a request no longer approved offers no Link");
 }));
 
 // docs/desk-page.md → A change's differences from its design: one row each, its state, the three
