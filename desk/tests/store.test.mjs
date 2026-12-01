@@ -3196,6 +3196,97 @@ test("a merged change that builds a sent design marks it done, unless a person t
   assert.equal(s.getCard(two.id).built.by.email, bob.email);
 });
 
+// docs/desk-page.md → Designs: a design with two pull requests is done only once neither is open
+// any more, one merged at least, and no merged one differs from it.
+test("a design built by two pull requests is done once both are merged or closed, and none differs", () => {
+  const s = fresh();
+  const a = s.addAsset({ kind: "variant", contentType: "text/html", data: Buffer.from("<p>A</p>").toString("base64") }).asset.id;
+  const pic = s.addAsset({ kind: "image", contentType: "image/png", data: Buffer.from("png").toString("base64") }).asset.id;
+  const lou = { email: "lou@example.com", role: "ui-dev-owner" };
+  const sent = (title) => {
+    const { card } = s.createRequest(alice, { title, problem: "Why." });
+    s.upsertCard({ id: card.id, triage: { verdict: "design" }, status: "feedback", variants: [{ id: "v1", name: "A", asset: a }] });
+    s.act(card.id, alice, "approve", "v1");
+    return s.upsertCard({ id: card.id, status: "handed-off" }).card;
+  };
+  const pr = (n) => { const c = s.upsertCard({ kind: "change", title: `PR ${n}`, source: { repo: "acme/widgets", pr: n, url: `https://github.com/acme/widgets/pull/${n}` } }).card; return c; };
+  const merge = (c, extra = {}) => s.upsertCard({ id: c.id, source: { ...s.getCard(c.id).source, merged_at: "2026-11-20T10:00:00Z" }, ...extra });
+  const r = sent("Spend column"), one = pr(60), two = pr(61);
+  s.linkBuild(one.id, lou, r.id); s.linkBuild(two.id, lou, r.id);
+  merge(one, { design_check: { request: r.id, verdict: "matches" } });
+  assert.equal(s.getCard(r.id).built, undefined, "one merged, the other still open: not done");
+  assert.equal(s.getCard(r.id).building, true);
+  s.putGithub([{ key: "acme/widgets#61", kind: "pr", state: "closed", title: "PR 61" }]);
+  assert.equal(s.getCard(r.id).built?.change, one.id, "the other closed without merging: the merged one built it");
+
+  // Both merged: one with a difference still open holds it back until it is settled.
+  const r2 = sent("Limits"), three = pr(62), four = pr(63);
+  s.linkBuild(three.id, lou, r2.id); s.linkBuild(four.id, lou, r2.id);
+  merge(three, { design_check: { request: r2.id, verdict: "differs", differences: [{ element: "Bar", what: "Grey.", design: pic, shipped: pic }] } });
+  merge(four, { design_check: { request: r2.id, verdict: "matches" } });
+  assert.equal(s.getCard(r2.id).built, undefined, "a merged one differs: it waits for a person");
+  s.designDifference(three.id, lou, "bar", "fine");
+  assert.equal(s.getCard(r2.id).built?.change, three.id, "settled, the design is done");
+
+  // Only closed, none merged: nothing built it.
+  const r3 = sent("Tidy"), five = pr(64);
+  s.linkBuild(five.id, lou, r3.id);
+  s.putGithub([{ key: "acme/widgets#64", kind: "pr", state: "closed", title: "PR 64" }]);
+  assert.equal(s.getCard(r3.id).built, undefined);
+});
+
+// docs/desk-page.md → Designs: a pull request that only may build a design shows on the request too.
+test("a request lists the pull requests that may build it, until Link or Not this one settles each", () => {
+  const s = fresh();
+  const a = s.addAsset({ kind: "variant", contentType: "text/html", data: Buffer.from("<p>A</p>").toString("base64") }).asset.id;
+  const lou = { email: "lou@example.com", role: "ui-dev-owner" };
+  const { card: r } = s.createRequest(alice, { title: "Spend column", problem: "Why." });
+  s.upsertCard({ id: r.id, triage: { verdict: "design" }, status: "feedback", variants: [{ id: "v1", name: "A", asset: a }] });
+  s.act(r.id, alice, "approve", "v1");
+  s.upsertCard({ id: r.id, status: "handed-off" });
+  const reason = "It changes the agents table, which the design changes.";
+  const pr = (n) => s.upsertCard({ kind: "change", title: `PR ${n}`, source: { repo: "acme/widgets", pr: n, url: `https://github.com/acme/widgets/pull/${n}` }, may_build: [{ request: r.id, reason }] }).card;
+  const one = pr(70), two = pr(71);
+  const line = (c) => ({ card: c.id, title: c.title, pr: c.source.pr, repo: "acme/widgets", url: c.source.url, state: "open", reason });
+  assert.deepEqual(s.getCard(r.id).may_build_prs, [line(one), line(two)], "each one, with its reason");
+  assert.deepEqual([s.getCard(r.id).build_prs, s.getCard(r.id).building], [[], false], "a suggestion builds nothing");
+  s.linkBuild(one.id, lou, r.id);
+  assert.deepEqual([s.getCard(r.id).may_build_prs.map((x) => x.card), s.getCard(r.id).build_prs.map((x) => x.card)], [[two.id], [one.id]], "Link moves it to the Build lines");
+  s.linkBuild(two.id, lou, r.id, false);
+  assert.deepEqual(s.getCard(r.id).may_build_prs, [], "Not this one takes it off");
+});
+
+// docs/watch.md → A new push: a difference that gains its element card, or loses it, is the same
+// one by its element's name: it keeps its key, its Fine as built and its decision, and its draft.
+test("a difference named by its element card in a later comparison keeps its key, its action and its decision", () => {
+  const s = fresh();
+  const a = s.addAsset({ kind: "variant", contentType: "text/html", data: Buffer.from("<p>A</p>").toString("base64") }).asset.id;
+  const lou = { email: "lou@example.com", role: "ui-dev-owner" };
+  const { card } = s.createRequest(alice, { title: "Spend", problem: "Why." });
+  s.upsertCard({ id: card.id, triage: { verdict: "design" }, status: "feedback", variants: [{ id: "v1", name: "A", asset: a }] });
+  s.act(card.id, alice, "approve", "v1");
+  s.upsertCard({ id: card.id, status: "handed-off" });
+  const { card: el } = s.upsertCard({ kind: "element", title: "Spend pill", source: { file: "src/Pill.tsx", export: "Pill" } });
+  const { card: ch } = s.upsertCard({ kind: "change", title: "Spend", source: { repo: "acme/widgets", pr: 80, url: "https://github.com/acme/widgets/pull/80" } });
+  const check = (sha, differences) => s.upsertCard({ id: ch.id, design_check: { request: card.id, verdict: differences.length ? "differs" : "matches", sha, differences } }).card.design_check;
+  const pill = { element: "Spend pill", what: "It is square." }, label = { element: "Spend label", what: "It is bold." };
+  check("aaaaaaa", [pill, label]);
+  s.designDifference(ch.id, lou, "spend pill", "fine");
+  s.designDifference(ch.id, lou, "spend label", "fix", "Use the regular weight.");
+  const decision = s.getCard(ch.id).design_check.differences[0].accepted.decision;
+  const { card: lel } = s.upsertCard({ kind: "element", title: "Spend label", source: { file: "src/Label.tsx", export: "Label" } });
+  const k = check("bbbbbbb", [{ ...pill, card: el.id }, { ...label, card: lel.id }]);
+  assert.deepEqual(k.differences.map((d) => [d.key, d.card, Boolean(d.accepted), Boolean(d.fix), d.new_in || null, d.fixed || null]),
+    [["spend pill", el.id, true, false, null, null], ["spend label", lel.id, false, true, null, null]],
+    "the same differences, by name: nothing fixed, nothing new, each person's action kept");
+  assert.equal(s.db.decisions[decision].status, "active", "its Fine as built stays in force");
+  assert.deepEqual(s.drafts(ch.id, lou).drafts.map((d) => d.design), ["spend label"], "the draft still names its difference");
+  // Back to a name only: still the same one.
+  const back = check("ccccccc", [pill]);
+  assert.deepEqual(back.differences.map((d) => [d.key, Boolean(d.accepted), d.fixed?.sha || null]), [["spend pill", true, null], ["spend label", false, "ccccccc"]]);
+  assert.equal(s.db.decisions[decision].status, "active");
+});
+
 test("a write on a card renews the claims on it; a claim on another card keeps its time", () => {
   let now = Date.UTC(2026, 9, 1, 8);
   const s = new Store(mkdtempSync(join(tmpdir(), "desk-store-")), { needsApproval: everyCounts, clock: () => new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z") });

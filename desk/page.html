@@ -6568,7 +6568,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
       <div class="s-line"><div class="s-word"><span class="help"${help.text ? ` tabindex="0" role="note" aria-label="${esc(help.text)}"` : ""}><span class="s-mark"></span>${esc(i < 0 ? stateWord(c) : STAGES[i])}${sub ? `<span class="s-sub">${esc(sub)}</span>` : ""}${help.text ? `<span class="tip" aria-hidden="true">${help.html}</span>` : ""}</span></div>${turn}${act}${live(c) && c.prototype.login ? `<span class="hint s-meta" title="Sign in to the prototype with this demo account, not your own: everything in it is made-up data">${demoLogin(c.prototype.login)}</span>` : ""}</div>
       ${nx.buttons ? `<div class="next"><div class="actions">${nx.buttons}</div></div>` : ""}
       ${sizeLine(c)}
-      ${c.status === "handed-off" ? `<div class="s-row">${sentBox(c, "", true)}${moves}</div>` : moves}${stageLine(c)}
+      ${c.status === "handed-off" ? `<div class="s-row">${sentBox(c, "", true)}${moves}</div>` : `${buildSection(c)}${moves}`}${stageLine(c)}
     </div>
     ${asksBox(asks.filter((th) => !inBanner(c, th)))}`;
   }
@@ -6965,7 +6965,8 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   // In the request's status box (`brief`) it is one line beside the ways on: the state already says developers.
   function sentBox(c, more = "", brief = false) {
     const url = c.spec?.issue_url || c.spec?.pr_url, sent = c.status === "handed-off";
-    if (!url && !sent) return "";
+    // Not sent yet: only a pull request that may build it, should one show.
+    if (!url && !sent) return buildSection(c);
     const m = url && /\/(issues|pull)\/(\d+)/.exec(url);
     const what = m ? `${m[1] === "pull" ? "PR" : "Issue"} #${m[2]}` : c.spec?.pr_url ? "The pull request" : "The issue";
     const card = c.sent_card && S.cards.find((x) => x.id === c.sent_card);
@@ -7011,8 +7012,16 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   // Build: every pull request that builds a request sent to developers, one line each — its state, its
   // title, how it compares with the design and its card on PR Changes (the server's `build_prs`), then
   // any other the spec's issue lists on GitHub; None yet while none does (docs/desk-page.md → Designs).
+  // Below them, each pull request that only may build it, with Design Desk's reason and Link / Not
+  // this one for who may mark a change For Developers handled, as on the change's own card.
   function buildSection(c) {
-    if (c.kind !== "request" || c.status !== "handed-off" || c.send) return "";
+    if (c.kind !== "request" || c.send) return "";
+    const may = can("handle-small"), maybe = (c.may_build_prs || []).map((x) => {
+      const ch = S.cards.find((y) => y.id === x.card) || { id: x.card, title: x.title };
+      const acts = may ? `<span class="actions"><button class="btn small" data-build-change="${esc(x.card)}" data-build-link="${esc(c.id)}" title="It builds this design: Design Desk compares it with the design">Link</button><button class="btn small" data-build-change="${esc(x.card)}" data-not-builds="${esc(c.id)}" title="It does not build this design: the suggestion goes, and is not made again">Not this one</button></span>` : "";
+      return `<div class="maybe-build"><p><b>May build ${esc(c.id)}</b>: ${x.url ? fwGh(x.url, x.pr ? `PR #${x.pr}` : "Pull request") : esc(x.pr ? `PR #${x.pr}` : "A pull request")}${x.title ? ` <span class="ttl">${esc(x.title)}</span>` : ""}, ${fwDesk(ch, "PR Changes")}. ${txt(x.reason)}</p>${acts}</div>`;
+    }).join("");
+    if (c.status !== "handed-off") return maybe ? `<div class="follow build-sec"><b class="k">Build</b>${maybe}</div>` : "";
     const list = c.build_prs || [], ref = ghRef(c.spec?.issue_url || ""), g = ref ? S.gh?.[ref.key] : null;
     // Open differences only; those kept as built say so (docs/desk.md → Needs a designer).
     const verdict = (x) => (x.verdict === "matches" ? "Matches the design" : x.verdict !== "differs" ? "" : x.differences ? `${plural(x.differences, "difference", "differences")}${x.accepted ? `, ${x.accepted} fine as built` : ""}` : "Fine as built");
@@ -7022,7 +7031,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     for (const p of g?.kind === "issue" ? g.linked || [] : []) if (!carded.has(ghRef(p.url)?.key))
       rows.push(fwRow(fwState(p.state), pr(p.url, ghRef(p.url)?.n), [p.title ? `<span class="ttl">${esc(p.title)}</span>` : "", p.author ? `by <span class="ttl">${esc(p.author)}</span>` : "", fwPrCard(p.url)]));
     const agent = c.spec?.sent?.implement || c.approved?.implement;
-    return `<div class="follow build-sec"><b class="k">Build</b>${rows.length ? `<ul class="follow-prs build-prs">${rows.join("")}</ul>` : `<p class="hint" title="${agent ? "The coding agent opens one once it starts" : "No pull request builds it yet"}">None yet</p>`}</div>`;
+    return `<div class="follow build-sec"><b class="k">Build</b>${rows.length ? `<ul class="follow-prs build-prs">${rows.join("")}</ul>` : `<p class="hint" title="${agent ? "The coding agent opens one once it starts" : "No pull request builds it yet"}">None yet</p>`}${maybe}</div>`;
   }
   // An issue or a change that already has a request (one not closed) offers no Design this or
   // Adjust the design: the line A request from this links to it. One closed or sent to developers brings the button back.
@@ -9419,7 +9428,8 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     if ("ack" in ds) { await api("POST", `/api/cards/${S.card.id}/ack`); await refreshList(); await openCard(S.card.id); return; }
     if ("handle" in ds) { await api("POST", `/api/cards/${S.card.id}/handled`, { handled: ds.handle === "1" }); await refreshList(); await openCard(S.card.id); return; }
     // Link / Not this one: a change and the design it may build (docs/desk.md → GitHub on the Desk).
-    if (ds.buildLink || ds.notBuilds) { await api("POST", `/api/cards/${S.card.id}/build-link`, { request: ds.buildLink || ds.notBuilds, link: Boolean(ds.buildLink) }); await refreshList(); await openCard(S.card.id); return; }
+    // On a request's Build section the button names the change (`buildChange`), and the request is the card open.
+    if (ds.buildLink || ds.notBuilds) { await api("POST", `/api/cards/${ds.buildChange || S.card.id}/build-link`, { request: ds.buildLink || ds.notBuilds, link: Boolean(ds.buildLink) }); await refreshList(); await openCard(S.card.id); return; }
     if ("adjust" in ds) { openRequestDialog(S.card); return; }
     if ("addShots" in ds) { openShotsDialog(); return; }
     if (ds.post) { S.convoOpen = true; S.sect.talk = true; await post(ds.post); return; }

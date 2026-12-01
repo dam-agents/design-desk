@@ -786,9 +786,10 @@ send after a reopen gets a new one), shown on its row and its page. An item
 shows, read-only: a status strip (**Approved**, **Build** — on its To build row too — while a pull request builds it, or **Done**, with who approved it and when,
 and who marked it done) holding the links to the issue or pull request it went to, the pull request it comes from
 (a PR change it adjusts, or its origin) and the Figma frame, and **Mark as done** (`POST /api/cards/R-<n>/built`, `built: {by, at}`; **Not done yet**
-takes it back, `not_built`). The store marks it done itself (`built: {by: {agent}, at, change}`) when a merged change card
-that builds it is written: its pull request is the spec's or links its issue, a person linked it, or its `design_check` says `matches`,
-and none of its differences is open (one merged with open ones waits for a person's Mark as done);
+takes it back, `not_built`). The store marks it done itself (`built: {by: {agent}, at, change}`) once every pull request that
+builds it is merged or closed, one merged at least — asked again on each write of such a change and each read of its pull request's state —
+and that one builds it: its pull request is the spec's or links its issue, a person linked it, or its `design_check` is against it;
+no merged one has a difference from it open (one with open ones waits for a person's Mark as done);
 never one a person took back. And **Open the request**, the same request on Requests; the
 approved option as approved, **UX decisions** (`dev_summary`, the [handoff](handoff.md)'s step 7,
 AI-marked; none, none shown), the issue's text (the sent spec) and **Ask the designer**: a
@@ -806,7 +807,10 @@ A request sent to developers shows **Build** under its issue's row: one line per
 builds it (`build_prs: [{card, title, pr, repo, url, state, how, verdict, differences, accepted}]`) — its pill
 (**Draft**, **Open**, **Merged**, **Closed**), its title, its verdict (**Matches the design**, **N
 differences** open, ", M fine as built"; **Fine as built** with none open) and its card on PR Changes — then any other pull request its issue lists on GitHub;
-**None yet** while none does. A change that builds one says **Builds R-<n>** with its link
+**None yet** while none does; below them each pull request that only may build it (`may_build_prs:
+[{card, title, pr, repo, url, state, reason}]`) reads **May build R-<n>**: the pull request, its card,
+the reason, with **Link** and **Not this one**, as on its change card — on a request approved and not
+sent yet too. A change that builds one says **Builds R-<n>** with its link
 (`builds: {card, title, url, how}`; once linked by a person, who, and **Not this one**); each
 suggestion reads **May build R-<n>**: its reason, with **Link** and **Not this one** for who may
 ([desk.md](desk.md) → GitHub on the Desk).

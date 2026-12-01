@@ -684,7 +684,7 @@ export class Store {
       if (!l) continue;
       const src = c.source || {}, gh = own(this.db.github, prKey(c) || "");
       const k = c.design_check?.request === l.r.id ? c.design_check : null;
-      const state = src.merged_at || /^merged$/i.test(gh?.state || "") ? "merged" : /^closed$/i.test(gh?.state || "") ? "closed" : src.draft || gh?.draft ? "draft" : "open";
+      const state = prStateOf(c, gh);
       if (!by.has(l.r.id)) by.set(l.r.id, []);
       by.get(l.r.id).push({ card: c.id, title: c.title, pr: src.pr ?? null, repo: src.repo || null, url: src.url || null, state, how: l.how,
         verdict: k?.verdict || null, differences: k?.verdict === "differs" ? openDifferences(k).length : 0, accepted: acceptedDifferences(k).length });
@@ -693,9 +693,17 @@ export class Store {
   }
 
   // The changes that build one request, and whether it is in Build: the request page's Build section.
+  // Beside them, the changes that only may build it (`may_build_prs`), each with Design Desk's reason,
+  // for Link / Not this one on the request too (docs/desk-page.md → Designs).
   buildOf(r, index = null) {
-    const list = this.buildsByRequest(index || this.buildsIndex()).get(r.id) || [];
-    return { build_prs: list, building: this.buildingOf(r, list) };
+    index ||= this.buildsIndex();
+    const list = this.buildsByRequest(index).get(r.id) || [];
+    const may = Object.values(this.db.cards).filter((c) => c.kind === "change" && (c.may_build || []).some((x) => x.request === r.id) && this.linkOf(c, index)?.r.id !== r.id)
+      .sort((a, b) => b.updated.localeCompare(a.updated)).map((c) => {
+        const src = c.source || {}, gh = own(this.db.github, prKey(c) || "");
+        return { card: c.id, title: c.title, pr: src.pr ?? null, repo: src.repo || null, url: src.url || null, state: prStateOf(c, gh), reason: c.may_build.find((x) => x.request === r.id).reason };
+      });
+    return { build_prs: list, may_build_prs: may, building: this.buildingOf(r, list) };
   }
 
   // A request sent to developers and not built is in Build while a pull request that builds it is open and not a draft.
@@ -1294,6 +1302,8 @@ export class Store {
         else this.judgeNext(r, head);
       }
       if (own(this.db.gh_failed, key)) delete this.db.gh_failed[key];
+      // A pull request read merged or closed may be the last that builds a design: it is done now.
+      if (x.kind === "pr" && /^(merged|closed)$/i.test(this.db.github[key].state || "")) for (const id of this.cardsOf(key)) this.shipFrom(this.db.cards[id]);
       if (added.length) fresh.push({ key, cards: this.cardsOf(key), comments: added });
     }
     const all = Object.values(this.db.github);
@@ -3086,18 +3096,24 @@ export class Store {
     return { card: next };
   }
 
-  // A merged change that builds a sent design marks it done (docs/desk-page.md → Designs): its pull
-  // request is the spec's, a person linked it (Link), or its check says it matches the design — and
-  // none of its differences from that design is open. Without saving: the caller saves.
+  // A sent design is done once every pull request that builds it is merged or closed, one merged
+  // at least (docs/desk-page.md → Designs): one merged builds it when its pull request is the
+  // spec's, a person linked it (Link), or its check is against that design — and no merged one has
+  // a difference from it still open. Each write of a change that builds it, and each read of its
+  // pull request's state, asks again. Without saving: the caller saves.
   shipFrom(next) {
-    if (next.kind !== "change" || !next.source?.merged_at) return;
-    const l = this.linkOf(next), k = next.design_check, open = openDifferences(k).length;
-    const hit = ["spec", "link"].includes(l?.via) ? l.r.id : k?.request && !open ? k.request : null;
-    if (!hit || (k?.request === hit && open)) return;
-    const r = own(this.db.cards, String(hit));
-    if (r && r.kind === "request" && r.status === "handed-off" && !r.built && !r.not_built) r.built = { by: { agent: true }, at: this.clock(), change: next.id };
+    if (next?.kind !== "change" || !["merged", "closed"].includes(prStateOf(next, own(this.db.github, prKey(next) || "")))) return;
+    const index = this.buildsIndex(), r = this.linkOf(next, index)?.r;
+    if (r?.kind !== "request") return;
+    const list = this.buildsByRequest(index).get(r.id) || [];
+    if (list.some((x) => ["open", "draft"].includes(x.state))) return;
+    const merged = list.filter((x) => x.state === "merged").map((x) => this.db.cards[x.card]);
+    const check = (c) => (c.design_check?.request === r.id ? c.design_check : null);
+    if (merged.some((c) => openDifferences(check(c)).length)) return;
+    if (!merged.some((c) => ["spec", "link"].includes(this.linkOf(c, index)?.via) || check(c))) return;
+    if (r.status === "handed-off" && !r.built && !r.not_built) r.built = { by: { agent: true }, at: this.clock(), change: (merged.find((c) => c.id === next.id) || merged[0]).id };
     // Shipped, its approved option's elements join the design catalog, as Add to the design catalog would (docs/catalog.md → From approved designs).
-    const v = r?.kind === "request" && r.approved && ["spec", "handed-off"].includes(r.status) ? (r.variants || []).find((x) => x.id === r.approved.variant) || ((r.variants || []).length === 1 ? r.variants[0] : null) : null;
+    const v = r.approved && ["spec", "handed-off"].includes(r.status) ? (r.variants || []).find((x) => x.id === r.approved.variant) || ((r.variants || []).length === 1 ? r.variants[0] : null) : null;
     if (v) for (const e of elementsOf(v)) if (!r.in_catalog?.elements?.[e.key]) this.copyToCatalog(r, v, { agent: true }, e.key);
   }
 
@@ -4175,6 +4191,8 @@ function cleanDesignCheck(o, cards, assets, at) {
     }) };
 }
 
+// Where a change's pull request is, from its card and the Desk's GitHub copy: merged, closed, draft or open.
+const prStateOf = (c, gh) => (c.source?.merged_at || /^merged$/i.test(gh?.state || "") ? "merged" : /^closed$/i.test(gh?.state || "") ? "closed" : c.source?.draft || gh?.draft ? "draft" : "open");
 // A difference's identity across comparisons: its element card, else its element's name as the
 // page's partKey writes it (docs/watch.md → A new push).
 export const designDiffKey = (d) => (d?.card ? String(d.card) : String(d?.element || "").trim().toLowerCase().replace(/\s+/g, " "));
@@ -4192,14 +4210,23 @@ const acceptedDifferences = (k) => (k?.differences || []).filter((d) => !d.fixed
 // A comparison written again with the same design keeps each difference by its key: one in both
 // keeps a person's action (fixed, it is open again, less the Fine as built its fix revoked); one
 // gone is kept as fixed on this head (at most as many as the agent may write, newest first); one
-// new since the last gets `new_in`.
+// new since the last gets `new_in`. A difference whose key moved — it gained its element card,
+// or lost it — is the same one by its element's name, and keeps its first key, so the person's
+// action, their draft and its Fine as built's decision stay with it.
 function mergeDesignCheck(next, prev) {
   if (!prev || prev.request !== next.request) return next;
   const was = new Map(prev.differences.map((d) => [d.key || designDiffKey(d), d]));
-  const now = new Set(next.differences.map((d) => d.key));
+  const byKey = new Map(next.differences.map((d) => [d.key, was.has(d.key) ? d.key : null]));
+  const used = new Set(byKey.values());
+  for (const d of next.differences) {
+    if (byKey.get(d.key)) continue;
+    const name = designDiffKey({ element: d.element });
+    const k = [...was.keys()].find((x) => !used.has(x) && designDiffKey({ element: was.get(x).element }) === name);
+    if (k) { byKey.set(d.key, k); used.add(k); }
+  }
   const kept = (p) => Object.fromEntries(["fix", "accepted", "asked", "decision"].filter((k) => p[k] && !(k === "accepted" && p.fixed)).map((k) => [k, p[k]]));
-  const current = next.differences.map((d) => (was.has(d.key) ? { ...d, ...kept(was.get(d.key)) } : { ...d, new_in: next.sha }));
-  const fixed = [...was].filter(([k]) => !now.has(k)).map(([k, p]) => { const { new_in, ...rest } = p; return { ...rest, key: k, fixed: p.fixed || { sha: next.sha, at: next.at } }; })
+  const current = next.differences.map((d) => { const k = byKey.get(d.key); return k ? { ...d, key: k, ...kept(was.get(k)) } : { ...d, new_in: next.sha }; });
+  const fixed = [...was].filter(([k]) => !used.has(k)).map(([k, p]) => { const { new_in, ...rest } = p; return { ...rest, key: k, fixed: p.fixed || { sha: next.sha, at: next.at } }; })
     .sort((a, b) => String(b.fixed.at).localeCompare(String(a.fixed.at))).slice(0, LIMITS.designDifferences);
   return { ...next, differences: [...current, ...fixed] };
 }

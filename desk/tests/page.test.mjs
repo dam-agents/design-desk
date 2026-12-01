@@ -3186,7 +3186,8 @@ const cards = [
   { id: "R-1", kind: "request", title: "Being built", status: "handed-off", for: "developers", building: true, updated: at, triage, created_by: bob, approved: { by: bob, at }, design_id: "G-1", spec: { issue_url: "https://github.com/acme/w/issues/32" },
     build_prs: [{ card: "P-1", title: "Spend column", pr: 50, repo: "acme/w", url: "https://github.com/acme/w/pull/50", state: "open", how: "confirmed", verdict: "differs", differences: 2 },
       { card: "P-3", title: "Spend, part two", pr: 52, repo: "acme/w", url: "https://github.com/acme/w/pull/52", state: "draft", how: "explicit", verdict: "matches", differences: 0 }] },
-  { id: "R-2", kind: "request", title: "Waiting", status: "handed-off", for: "developers", building: false, updated: at, triage, created_by: bob, approved: { by: bob, at }, design_id: "G-2", spec: { issue_url: "https://github.com/acme/w/issues/33" }, build_prs: [] },
+  { id: "R-2", kind: "request", title: "Waiting", status: "handed-off", for: "developers", building: false, updated: at, triage, created_by: bob, approved: { by: bob, at }, design_id: "G-2", spec: { issue_url: "https://github.com/acme/w/issues/33" }, build_prs: [],
+    may_build_prs: [{ card: "P-2", title: "Agents table", pr: 51, repo: "acme/w", url: "https://github.com/acme/w/pull/51", state: "open", reason: "It changes the agents table, which the design changes." }] },
   { id: "P-1", kind: "change", title: "Spend column", status: "new", updated: at, source: { repo: "acme/w", pr: 50, url: "https://github.com/acme/w/pull/50" },
     builds: { card: "R-1", title: "Being built", at, url: "https://github.com/acme/w/issues/32", how: "confirmed" }, build_link: { request: "R-1", by: { email: "lou@example.com", name: "Lou" }, at } },
   { id: "P-2", kind: "change", title: "Agents table", status: "new", updated: at, source: { repo: "acme/w", pr: 51, url: "https://github.com/acme/w/pull/51" }, builds: null,
@@ -3215,8 +3216,14 @@ test("linked builds: the request's Build section and Build state, the change's B
     "one line per pull request that builds it, its verdict and its card; the issue's own copy of PR #50 is not a second line");
   assert.match(await desk.textContent("#detail .status"), /Build: a pull request is ready/, "its state says Build");
   await go("R-2", "#detail .build-sec");
-  assert.match((await desk.textContent("#detail .build-sec")).trim(), /^Build\s*None yet$/);
+  assert.match((await desk.textContent("#detail .build-sec")).trim(), /^Build\s*None yet\s*May build R-2/, "a suggestion is no line of its own, and None yet stays");
+  assert.equal((await desk.textContent("#detail .build-sec .maybe-build p")).replace(/\s+/g, " ").trim(), "May build R-2: PR #51 ↗ Agents table, see it in PR ChangesP-2. It changes the agents table, which the design changes.", "the request shows the suggestion too, with its reason");
   assert.doesNotMatch(await desk.textContent("#detail .status"), /Build: a pull request/);
+  await desk.click('#detail .build-sec [data-build-link="R-2"]');
+  await desk.waitForFunction(() => window.posts.length === 1);
+  await desk.click('#detail .build-sec [data-not-builds="R-2"]');
+  await desk.waitForFunction(() => window.posts.length === 2);
+  assert.deepEqual(await desk.evaluate(() => window.posts.splice(0)), [{ path: "/api/cards/P-2/build-link", body: { request: "R-2", link: true } }, { path: "/api/cards/P-2/build-link", body: { request: "R-2", link: false } }], "Link and Not this one on the request act on its pull request's change");
   assert.equal(await desk.evaluate(() => [...document.querySelectorAll("#list .row")].find((r) => r.querySelector('[data-card="R-1"]'))?.querySelector(".sdot .w")?.textContent ?? "not listed"), "Build", "the list's state word");
 
   await go("P-1");

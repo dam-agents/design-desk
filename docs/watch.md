@@ -140,7 +140,8 @@ steps say; the decision notes of step 4 are always yours to read.
     the change's screens element by element, and put `design_check` on the card: `{request,
     verdict, summary, sha, differences: [{element, card, what, design, shipped}]}` (`sha` the head
     compared), always every difference the head has: the store keeps each by its `card`, else its
-    `element`, with what people did with it, and marks one gone fixed ([desk.md](desk.md) → Needs a
+    `element` — one that gains its `card` or loses it is still the same by its `element`, and keeps
+    its first key — with what people did with it, and marks one gone fixed ([desk.md](desk.md) → Needs a
     designer); at most 12
     differences (the store refuses more, and a request only in `may_build` or in `not_builds`; group the rest into one) — `verdict`
     `matches` or `differs`; per element that looks or behaves otherwise than approved, `what`

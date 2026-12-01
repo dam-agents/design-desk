@@ -266,7 +266,7 @@ and `D-12` in text link to it as to a card (Links to an item).
   conflict (the store refuses a new one: `design desk upsert` answers "not approved yet"), none
   waits for a designer, is held or warns because of it, and no text — a card, an answer, a Slack
   reply, a spec — cites it as a reason. `design desk decision-check` lists it apart, under `waiting`,
-  so you know it exists; you may name it as "recorded, waiting for a designer to approve it" and no more.
+  so you know it exists; you may name it as "recorded, waiting for approval" and no more.
   Its dot, its peek and its page say Not approved, and Decisions has a **Not approved** filter
   (`GET /api/decisions?state=unapproved`). Once it is approved, the cards about the same
   thing are queued for a check against it.
@@ -625,7 +625,8 @@ to developers follows its spec's issue there, as of the last read: one row for t
 state, who it is assigned to, its labels, its card on Issues), then its **Build** section
 ([desk-page.md](desk-page.md#designs)). A change builds a request explicitly or once a person
 links it ([watch.md](watch.md) step 11); Design Desk's guess is only a suggestion (`may_build`),
-which counts for nothing until someone who may ([Roles](#roles)) presses **Link** on the change
+which counts for nothing until someone who may ([Roles](#roles)) presses **Link** on the change,
+or on the request's Build section
 (`POST /api/cards/<id>/build-link {request, link: true}`, `build_link: {request, by, at}`; it queues a
 `design-check` item, `builds_due`, [watch.md](watch.md) → A linked design) or **Not this one**
 (`link: false`, `not_builds += {request, by, at}`; the link and its `design_check` go too, and the

@@ -12,7 +12,7 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 **Upgrade:**
 1. Restart the Desk server ([desk.md](docs/desk.md) → Server): change cards carry `may_build`,
    `build_link`, `not_builds` and differences that last across pushes (`key`, `fixed`, `new_in`, and
-   `fix`, `accepted` or `asked`); requests read `build_prs` and `building`; a new inbox kind,
+   `fix`, `accepted` or `asked`); requests read `build_prs`, `may_build_prs` and `building`; a new inbox kind,
    `design-check`, comes to the watch run as `builds_due`; Fine as built records a decision in force;
    a UI dev owner approves decisions (`approve-decision`), never their own.
 2. Republish the page ([desk.md](docs/desk.md) → Publishing the page): the request's Build section
