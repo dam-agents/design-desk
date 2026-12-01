@@ -3843,6 +3843,8 @@ test("in simple mode the bell leaves out issues, in its rows and its count, and 
 test("the bell names a decision a UI dev owner approved: Decision approved", (t) => open(t, SIMPLE_BELL.replace('row(4, "new-decision", "D-1", "decision", "A decision")', 'row(4, "decision-approved", "D-1", "decision", "Limits reset weekly")').replace("simple: true,", "simple: false,"), async (desk) => {
   await desk.waitForFunction(() => document.querySelector("#bell-count")?.hidden === false);
   await desk.click("#bell-btn");
+  // The rows are drawn after the click: wait for its row, never read the list before it is there.
+  await desk.waitForFunction(() => [...document.querySelectorAll("#notes [data-note]")].some((e) => /D-1/.test(e.textContent)));
   const text = await desk.$$eval("#notes [data-note]", (els) => els.map((e) => e.textContent).find((x) => /D-1/.test(x)) || "");
   assert.match(text, /Decision approved/);
   assert.doesNotMatch(text, /decision-approved/, "its words, not its event");
