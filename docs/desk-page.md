@@ -125,15 +125,45 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   on a narrow screen; the presentation's Exit, a picture's ✕).
   `desk/tests/page.test.mjs` drives every dialog in such a frame. It reports itself skipped
   only when it finds no Chromium or the toolkit's `playwright-core` is not installed.
-- **The spec banner.** A spec draft waiting for its review, or rewritten after Ask for changes,
-  stands under the request's head as a banner, in both modes; the spec itself stays closed in it, so
-  the page below keeps its place. Waiting: green, *The developer spec is ready. Read it, then send it
-  to developers.*, its version, who wrote it and where it goes, and one row of buttons along its bottom: **Read the
-  spec**, a ghost, on the left, its chevron turning as the spec opens right under it, with its versions;
-  **Edit**, **Ask for changes…** and, last, **Send to developers** on the right for who may approve it; anyone else reads who sends it. Rewritten: blue, a spinner, *Design Desk is rewriting
-  the spec as you asked.*, who asked and when, and **Read the last version**; no Send. With Design
-  Desk's question open: blue, pointing to the questions, no Send. Once sent, the spec is a closed fold
-  further down. Send to developers wears the paper plane wherever it stands, its dialog's button too.
+- <a id="the-spec-banner"></a>**The spec banner.** From Approve to **Send to developers** the spec's whole flow stands
+  under the request's head as one banner, in both modes, in the phase it is at ([handoff.md](handoff.md)); the page below
+  keeps its place. In every phase it sits on the selected row's grey (`--soft`), its phase's colour only as an edge
+  down its left and its icon, and what it holds (the options, the spec) in white:
+  - **Writing** — blue, a spinner. Right after Approve: *Design Desk is reading the design and may have a few questions
+    before it writes the spec.* After the answers: *Design Desk is writing the spec with your answers* (*the answers*
+    when someone else gave them), with *Answered by <name> · <when>*. Both say how long, as the state's line does
+    (*Started 2 min ago, usually about 6 min*), and that the spec comes back here to read (or, with full mode's
+    *Send it as soon as the spec is written* ticked, that it goes to developers then). No buttons, but **Read the last
+    version** for a spec written before (one sent back for changes, or written before its questions were asked). With
+    nothing of Design Desk's queued or at work and no spec: *Design Desk has not written the spec yet.*, no spinner,
+    and who to tell.
+  - **Questions** — magenta, the person's move: *Before Design Desk writes the spec*, and *Question k of N* under it.
+    The questions come one at a time: a thin progress line; the form's `text` on the first; the question, its options
+    as rows to click with **recommended** on the suggested one, and *Anything to add? (optional)*; **Back** (not on
+    the first), **Next** (**Review your answers** on the last; a question left open goes to Design Desk) and, always,
+    **Leave the rest to Design Desk**, which sends what is picked and leaves the rest. Enter moves on. After the last,
+    *Your answers, before they go*: every question with its pick or *Left to Design Desk* (with its recommended
+    option, when it has one) and its note, each a way back to it; one line, *Design Desk writes the spec from these; you read it before it goes.*; and
+    **Send answers**. What a person picks is kept in their browser (`desk-asks-<thread>` in local storage) until they
+    send it, so a reload or a poll leaves them on the same question, the focus where it was; the first person to send
+    wins, and anyone else's picks are dropped once the questions are answered. Someone whose role may not answer
+    reads the questions and who will. Once sent, answers are not changed here: **Ask for changes…** on the spec, or a
+    comment. The questions are not asked a second time as a form below, and nothing opens by itself: when they
+    arrive on the request open in the page, one toast says so (*Design Desk has N questions before it writes the
+    spec*), once per browser. A question of another step (after checking, building, revising) is a form under the
+    state, as before. In full mode the state's strip says so too: its **Approved** step wears the count, *3 questions*,
+    in the same magenta, and its **Next:** reads *Answer 3 questions*.
+  - **Waiting** — green, *The developer spec is ready. Read it, then send it to developers.*, its version, who wrote it
+    and where it goes, and one row of buttons along its bottom: **Read the spec**, a ghost, on the left, its chevron
+    turning as the spec opens right under it, with its versions; **Edit**, **Ask for changes…** and, last, **Send to
+    developers** on the right for who may approve it; anyone else reads who sends it.
+  - **Rewritten** — blue, a spinner, *Design Desk is rewriting the spec as you asked.*, who asked and when, and **Read
+    the last version**; no Send.
+
+  A spec written before its questions were asked (before 1.120.0) reads as **Read the last version** while they wait.
+  Once sent, the spec is a closed fold further down. Send to developers wears the paper plane wherever it stands, its
+  dialog's button too. Approve's dialog says Design Desk may ask a few questions, then writes the spec for the person
+  to read and send.
 - **What a person writes has no limit on the page.** A request, a comment, a reply, a review, an
   answer and the note of every dialog take any length; the server keeps one bound, 20,000 characters
   (`LIMITS.prompt`), and says when text passes it. Short records keep theirs: a title, a name, a link,
@@ -250,10 +280,10 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   holding **Propose** or **Back to draft**, and **Close…**. Both ask first, as it cannot come back. Its
   **Approve for dev** is a verdict in Submit feedback, and asks as an approval does. No plain Approve;
   votes on a proposal in full mode (**Ask for feedback**, **End the vote**), none on a draft. While it
-  is in Design review, a request's approval is **Approve** — which sends the spec as soon as it is
-  written, with no box to tick, or, for one the Desk may not send by itself (a Slack origin, an open
-  pull request; [handoff.md](handoff.md) → Review before it goes), leaves it in its review with **Send
-  to developers** beside Submit feedback — and a change's **Approve** marks it handled; each only for
+  is in Design review, a request's approval is **Approve** — with no box to tick: Design Desk may ask
+  its questions, writes the spec, and it waits in its review as *Spec ready* with **Send to developers**
+  beside Submit feedback (with `spec_review` disabled it goes on its own, save a Slack origin or an open
+  pull request; [handoff.md](handoff.md) → Review before it goes) — and a change's **Approve** marks it handled; each only for
   who may. In Dev review after design opened, a request or a change has **Send to design** — the move
   to For Designers, for a UI dev owner or an admin, asking first; it then is in Design review — beside
   Submit feedback, whose approval is **Approve for dev** (on a change **Approve**, which marks it
@@ -272,8 +302,8 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   who may approve it ([desk.md](desk.md) → Taking an approval back; full mode's ⋯ too), **Close…** or **Reopen** on a request
   — on one sent to developers, first **Mark as shipped** while it is In dev and **Not shipped yet** once
   it is Shipped, for whoever marks a design done (`built`: a developer, a UI dev owner, an admin;
-  `POST /api/cards/R-<n>/built`): the store marks it built by itself when a merged change that builds it
-  arrives ([Designs](#designs)), so this is the fallback when nothing links the two —, **Turn into a design request** on a
+  `POST /api/cards/R-<n>/built`): the store marks it built by itself once every pull request that builds it
+  is merged or closed ([Designs](#designs)), so this is the fallback when nothing links the two —, **Turn into a design request** on a
   change (and **Undo approval** on one approved), and **Open on GitHub** where there is a link. No vote buttons, rename or For Developers
   move (Send to design is the one move to For Designers). Under the head the page reads one way for both kinds: a short lead — a request's `gist`,
   Design Desk's few plain sentences on the problem and what will be done ([requests.md](requests.md)
@@ -372,6 +402,15 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   comment ↓**. A taken one is a note like any other, so no Looks good stands beside it; it shows
   once, there, not again over the box. Someone else sees the differences only in the item's box
   ([desk.md](desk.md) → Differences from Figma).
+- **Differences from the approved design**, on a change that builds one: **⚠ Differs from the
+  approved design R-<n>** (**✓ Settled** once every one is kept as built), then a table like the
+  Figma one — per difference its state (**New**; **Fix asked**, **Asked a designer** or **Fine as
+  built** · who, with its decision's number), its element and its card, what differs, **The approved design** and **As built** —
+  and under what differs, for who may ([desk.md](desk.md) → Needs a designer), **Fix in code** (a
+  box holding Design Desk's words, then **Add to feedback**), **Fine as built**, **Ask the
+  designer**, and **Undo** for the one taken. Fixed ones fold under **Fixed · n**, each "Fixed in
+  <7-character commit>". A line says the UI dev owner settles them first and asks a designer about a
+  bigger one.
 - **Motion.** Short, soft animations, in the `@media (prefers-reduced-motion: no-preference)`
   block of `desk/page.html`'s style, so a person whose system asks for less motion gets none:
   dialogs rise in and fade out with their backdrop, More and the menu under a name pop open,
@@ -610,7 +649,8 @@ whom the request waits on — the same colour as the state on its page: **blue**
 (Checked: start the options; Options drawn: ask the team; No options, every option taken out at
 Options drawn: draw them again; a question to answer; a prototype that
 failed or was switched off; a spec draft to send); green sent to developers, slate decided, red
-closed. It pulses only while Design Desk works on the request, whatever the step (then blue), and
+closed. A request sent to developers and not built reads **Build** while a pull request that builds
+it is open and not a draft (the list's and the card's `building`). It pulses only while Design Desk works on the request, whatever the step (then blue), and
 stays lit otherwise. A request is never blue with a move of a person's own beside it: once
 Design Desk's work is done, Checking reads **Checked** and Drawing options reads **Options drawn**. Team feedback
 reads **Team feedback (finished)** once a person ended the vote, or its vote in Slack ended and no other runs. On the request's page a vote in Slack is a box under its header, not in an option's tab: while it runs, until when; once closed, each option by its number with its 👍, 👎 and ⚠️, read from the result Design Desk wrote (`Name: 7 👍, 2 👎. …`; a result in other words shows as written). Pointing at
@@ -634,7 +674,8 @@ after its PR or issue as a pill that opens it on GitHub, in the list's style: `h
 `at:` when and `shipped:` when; an issue's `by:`, `assigned to:`. A screen's and an element's box
 says what its dot says (Up to date, Out of date, Being drawn, Not drawn) and holds their buttons
 (**Update the drawing**, **Draw how it looked before**, the presentation's); a decision's says In
-force, Not approved or Revoked and holds **Approve** (when not approved), **Revoke…** or **Restore**. A week's page has no state: its chip says
+force, Not approved or Revoked, `approved by:` who approved it, and holds **Approve** (when not approved; a designer, an admin or a UI
+dev owner, never its author), **Revoke…** or **Restore** (a designer or an admin). A week's page has no state: its chip says
 Weekly digest. Needs a designer carries a
 small AI tag: Design Desk judges what goes in it, the buttons (**Mark
 handled**, **Adjust the design**; **Design this**) and ⋯ for the presentation. **Draw it** sits
@@ -646,15 +687,17 @@ person has seen an item is its bold title alone ([Read and unread](#read-and-unr
 **In simple mode** an item has one state, by who works on it, whatever its side, and no status dot. **Draft**
 (grey, dashed): a draft, its author's ([desk.md](desk.md) → Draft and Proposal). **Dev review**
 (amber; its key `proposal`): the dev team decides — a proposal, and, For Developers, an open request
-at any step before it is approved, one approved whose spec draft waits for a person to send it or is
-rewritten after Ask for changes, and a
+at any step before it is approved, one approved whose spec is not yet sent, and a
 change nobody marked handled that is not auto handled; a UI dev owner approves it for developers or
 sends it to design. Its pill says **Proposal** on a request not yet approved (a proposal, or an open
-For Developers request), **Dev review** on a change and on a spec draft waiting or rewritten, as Closed's pill says
-how it ended. **Design review** (green; its key `open`): it needs a design decision — the same
+For Developers request), **Dev review** on a change, as Closed's pill says
+how it ended. An approved request whose spec is not yet sent, in either review, says where the spec stands on its pill
+instead: **Writing spec** (blue: Design Desk reads the design and may ask, writes the spec from the answers, or
+rewrites it after Ask for changes), **Answers needed** (magenta: its questions wait, [The spec banner](#the-spec-banner))
+or **Spec ready** (green: the draft waits for **Send to developers**). **Design review** (green; its key `open`): it needs a design decision — the same
 three For Designers. Design Desk at work on an item leaves it in its review: the spinner says so. **In dev** (the accent): it is
-approved and developers build it — a request writing its first spec or sent to developers and not yet
-built, a change handled or auto handled whose pull request is not merged, and a change a review asked
+approved and developers build it — a request sent to developers and not yet
+built (its pill **Build** while a pull request builds it, as in full mode), a change handled or auto handled whose pull request is not merged, and a change a review asked
 changes of until new commits arrive (its head says **Changes requested · developer**, and **Changes
 requested · you** to its pull request's author, by the GitHub username People keeps, in both modes; a request a
 review asked changes of stays in its review, its head saying **Changes requested · Design Desk**,
@@ -698,13 +741,15 @@ icon's upper right corner, gone once the notification is read. The events:
 | --- | --- |
 | New request, New PR change, New issue | an item is created (a request before design: when it opens) |
 | New comment, New question, New reply | a message in a conversation |
-| Design Desk answered, Design Desk asks | the agent answers a question, or asks one |
+| Design Desk answered, Design Desk asks | the agent answers a question, or asks one; the spec's questions read *N questions before the spec* |
 | New options drawn, Options redrawn | a run draws options, or new versions of them |
 | New vote, Option approved, Spec ready, Closed with a decision | a request moves on |
 | Back to feedback | a person takes a request's approval back ([desk.md](desk.md) → Taking an approval back); For you for whose approval it was, too |
 | Feedback asked | a person hands the drawn options to the team (**Ask for feedback**); For you for every `developer` and `ui-dev-owner` |
 | New decision, Decision revoked | a decision is added or revoked |
+| Decision approved | someone not on the design side approves a decision, Fine as built's included ([desk.md](desk.md) → Decisions → Approved); For you for every `designer` and `admin` |
 | Developer asks, Marked done | a developer asks a design's designer, or marks it done ([Designs](#designs)) |
+| Asked a designer | a person asks a designer about a difference from the approved design ([desk.md](desk.md) → Needs a designer); For you as Developer asks is |
 | Feedback sent, New version | a person sends feedback (on a pull request's change, For you for every `developer` and `ui-dev-owner`); new commits arrive on a pull request a review asked changes of ([desk.md](desk.md) → Reviews) |
 
 Every row is at most three lines, each cut short with … when long, and says the same things in the same places: an icon and what happened, who (when known),
@@ -738,11 +783,13 @@ A menu tab right after Requests, only for `developer`, `ui-dev-owner` and `admin
 requests sent to developers (`handed-off`), **To build** and **Done**, nothing else. Each send is an
 item of its own with its own number, `G-<n>` (`design_id`, given when the request is handed off; a
 send after a reopen gets a new one), shown on its row and its page. An item
-shows, read-only: a status strip (**Approved**, or **Done**, with who approved it and when,
+shows, read-only: a status strip (**Approved**, **Build** — on its To build row too — while a pull request builds it, or **Done**, with who approved it and when,
 and who marked it done) holding the links to the issue or pull request it went to, the pull request it comes from
 (a PR change it adjusts, or its origin) and the Figma frame, and **Mark as done** (`POST /api/cards/R-<n>/built`, `built: {by, at}`; **Not done yet**
-takes it back, `not_built`). The store marks it done itself (`built: {by: {agent}, at, change}`) when a merged change card
-that builds it is written: its pull request is the spec's or links its issue, or its `design_check` says `matches`;
+takes it back, `not_built`). The store marks it done itself (`built: {by: {agent}, at, change}`) once every pull request that
+builds it is merged or closed, one merged at least — asked again on each write of such a change and each read of its pull request's state —
+and that one builds it: its pull request is the spec's or links its issue, a person linked it, or its `design_check` is against it;
+no merged one has a difference from it open (one with open ones waits for a person's Mark as done);
 never one a person took back. And **Open the request**, the same request on Requests; the
 approved option as approved, **UX decisions** (`dev_summary`, the [handoff](handoff.md)'s step 7,
 AI-marked; none, none shown), the issue's text (the sent spec) and **Ask the designer**: a
@@ -755,6 +802,18 @@ it is between people. Each closed record of a request reopened after it was sent
 stays under **Done** as its own row (its own `G-<n>`, **· earlier send**; `#R-<n>~<k>` still opens it), read-only: **Closed**,
 who reopened it and when, its issue, its summary and its questions, with no box to ask and no
 Mark as done.
+
+A request sent to developers shows **Build** under its issue's row: one line per pull request that
+builds it (`build_prs: [{card, title, pr, repo, url, state, how, verdict, differences, accepted}]`) — its pill
+(**Draft**, **Open**, **Merged**, **Closed**), its title, its verdict (**Matches the design**, **N
+differences** open, ", M fine as built"; **Fine as built** with none open) and its card on PR Changes — then any other pull request its issue lists on GitHub;
+**None yet** while none does; below them each pull request that only may build it (`may_build_prs:
+[{card, title, pr, repo, url, state, reason}]`) reads **May build R-<n>**: the pull request, its card,
+the reason, with **Link** and **Not this one**, as on its change card, while the request is approved
+(a request approved and not sent yet shows them in its status box). A change that builds one says **Builds R-<n>** with its link
+(`builds: {card, title, url, how}`; once linked by a person, who, and **Not this one**); each
+suggestion reads **May build R-<n>**: its reason, with **Link** and **Not this one** for who may
+([desk.md](desk.md) → GitHub on the Desk).
 
 ## The look
 

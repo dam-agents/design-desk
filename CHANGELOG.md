@@ -7,7 +7,7 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
-## 1.120.0 — 2026-11-26
+## 1.122.0 — 2026-12-03
 
 **Upgrade:**
 1. Restart the Desk server ([desk.md](docs/desk.md) → Server) and republish the page
@@ -22,6 +22,37 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    (`kit.yaml` `avatar`). It is also what Slack shows beside the agent's replies where the install
    has `chat:write.customize`. The GitHub account's avatar and the Slack app's own icon are the
    platform's and the operator's, not this repository's.
+
+## 1.121.0 — 2026-11-26
+
+**Upgrade:**
+1. Restart the Desk server ([desk.md](docs/desk.md) → Server): change cards carry `may_build`,
+   `build_link`, `not_builds` and differences that last across pushes (`key`, `fixed`, `new_in`, and
+   `fix`, `accepted` or `asked`); requests read `build_prs`, `may_build_prs` and `building`; a new inbox kind,
+   `design-check`, comes to the watch run as `builds_due`; Fine as built records a decision in force;
+   a UI dev owner approves decisions (`approve-decision`), never their own.
+2. Republish the page ([desk.md](docs/desk.md) → Publishing the page): the request's Build section
+   and the Build state, the change card's Builds line with Link / Not this one, and the differences
+   table with Fix in code, Fine as built and Ask the designer ([desk-page.md](docs/desk-page.md)).
+3. Nothing to migrate: a carded open pull request whose `work/CHANGES.tsv` row records no head gets
+   one on the next watch pass, without a run ([watch.md](docs/watch.md) → A new push); a draft
+   already carded keeps its card; the GitHub copies learn whether a pull request is a draft on their
+   next read; differences already on the Desk get their keys on the next comparison.
+
+## 1.120.0 — 2026-11-25
+
+**Upgrade:**
+1. Restart the Desk server ([desk.md](docs/desk.md) → Server): the store refuses a sent spec and
+   `status: handed-off` while Design Desk's question on the request is open; list rows carry
+   `approved_at`; the bell counts the spec's questions.
+2. Republish the page ([desk.md](docs/desk.md) → Publishing the page): the spec banner carries the
+   flow from Approve to Send, asking the spec's questions one at a time; simple mode's Approve no
+   longer sends the spec unread; an approved request stays in its review until the spec is sent,
+   its pill saying Writing spec, Answers needed or Spec ready ([desk-page.md](docs/desk-page.md) →
+   The spec banner, A request's state in the list).
+3. Nothing to migrate: the handoff asks its questions before it writes the spec from the next
+   pass on ([handoff.md](docs/handoff.md) step 2); a request already approved in simple mode keeps
+   what its Approve asked for.
 
 ## 1.119.0 — 2026-11-25
 

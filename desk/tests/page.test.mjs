@@ -1722,11 +1722,14 @@ test("a folded list leaves Guide and a narrow window their page", (t) => open(t,
   assert.notEqual(await desk.$eval("#list", (l) => getComputedStyle(l).display), "none", "with no item open there, the folded list shows");
 }));
 
-// A decision a developer made waits for a designer's approval; one of the design side does not.
-const APPROVALS = `<script>
+// A decision a developer made waits for approval; one of the design side does not.
+const APPROVALS = (me = { role: "designer", email: "d@example.com", can: { decide: true, "approve-decision": true, build: true } }) => `<script>
 const calls = [];
+const ME_DECIDES = ${JSON.stringify(me)};
 const decisions = [{ id: "D-1", text: "Search sits in the header", status: "active", side: "design", at: "2026-10-01T00:00:00Z", concepts: ["search"], author: { name: "Alice" } },
-  { id: "D-2", text: "Limits reset weekly", status: "active", side: "developer", unapproved: true, at: "2026-10-02T00:00:00Z", concepts: ["limits"], author: { login: "dana" }, origin: { kind: "pr", label: "PR #40", url: "https://github.com/acme/widgets/pull/40" } }];
+  { id: "D-2", text: "Limits reset weekly", status: "active", side: "developer", unapproved: true, at: "2026-10-02T00:00:00Z", concepts: ["limits"], author: { login: "dana" }, origin: { kind: "pr", label: "PR #40", url: "https://github.com/acme/widgets/pull/40" } },
+  { id: "D-3", text: "Width: kept as built in PR #45", status: "active", side: "developer", at: "2026-10-03T00:00:00Z", concepts: ["width"], author: { email: "lou@example.com", role: "ui-dev-owner" },
+    approved: { by: { email: "lou@example.com", name: "Lou", role: "ui-dev-owner" }, at: "2026-10-03T00:00:00Z" }, origin: { kind: "desk", label: "Accepted as built", card: "C-1", url: "https://github.com/acme/widgets/pull/45" } }];
 const cards = [{ id: "C-1", kind: "change", title: "A new header", acked: true, summary: "Follows D-2.", source: { repo: "acme/widgets", pr: 45 } },
   { id: "C-7", kind: "request", title: "Show a daily spend bar", status: "prototype", created: "2026-11-05T09:00:00Z", request: { problem: "Show today's spend." },
     triage: { verdict: "design", reasons: [] }, variants: [], threads: [], prototype: { state: "failed" },
@@ -1734,7 +1737,7 @@ const cards = [{ id: "C-1", kind: "change", title: "A new header", acked: true, 
 window.platform = { async request({ method, path, body }) {
   calls.push({ method, path, body });
   const one = path.startsWith("/api/cards/") && cards.find((c) => c.id === decodeURIComponent(path.slice(11)));
-  const answer = path === "/api/me" ? { role: "designer", email: "d@example.com", can: { decide: true, build: true } }
+  const answer = path === "/api/me" ? ME_DECIDES
     : path === "/api/cards" ? { cards } : path === "/api/agenda" ? { agenda: [] }
     : path.endsWith("/approve") ? { decision: { ...decisions[1], unapproved: false, approved: { by: { email: "d@example.com" }, at: "2026-11-06T10:00:00Z" } } }
     : path.startsWith("/api/decisions/") ? { decision: decisions.find((d) => d.id === path.slice(15)), refs: [] }
@@ -1745,7 +1748,7 @@ window.platform = { async request({ method, path, body }) {
 try { localStorage.setItem("desk-guide-seen", "1"); } catch {}
 </script>`;
 
-test("a decision someone other than a designer made says Not approved in its peek, its row and its page; a designer approves it there; Not approved filters", (t) => open(t, APPROVALS, async (desk) => {
+test("a decision someone other than a designer made says Not approved in its peek, its row and its page; a designer approves it there; Not approved filters", (t) => open(t, APPROVALS(), async (desk) => {
   const base = desk.url().replace(/#.*$/, "");
   await desk.goto(`${base}#C-1`);
   await desk.waitForSelector('#detail a[data-ref="D-2"]');
@@ -1779,6 +1782,24 @@ test("a decision someone other than a designer made says Not approved in its pee
   await ok.click();
   await desk.waitForFunction(() => calls.some((c) => c.method === "POST" && c.path === "/api/cards/C-7/actions"));
   assert.equal(await desk.evaluate(() => JSON.parse(calls.find((c) => c.method === "POST" && c.path === "/api/cards/C-7/actions").body).overrule), true);
+}));
+
+test("a UI dev owner approves a decision in its status box, and neither revokes nor restores one; its line names who approved it", (t) => open(t, APPROVALS({ role: "ui-dev-owner", email: "lou@example.com", can: { "approve-decision": true, decide: false } }), async (desk) => {
+  const base = desk.url().replace(/#.*$/, "");
+  await desk.goto(`${base}#D-2`);
+  await desk.waitForSelector("#detail [data-approve-decision]");
+  assert.equal(await desk.locator("#detail [data-revoke], #detail [data-restore]").count(), 0, "no Revoke…");
+  await desk.click("#detail [data-approve-decision]");
+  await desk.waitForFunction(() => calls.some((c) => c.method === "POST" && c.path === "/api/decisions/D-2/approve"));
+  await desk.goto(`${base}#D-3`);
+  await desk.waitForFunction(() => /approved by:/.test(document.querySelector("#detail .status")?.textContent || ""));
+  assert.match(await desk.textContent("#detail .status"), /approved by:\s*Lou/);
+  assert.equal(await desk.locator("#detail [data-approve-decision], #detail [data-revoke]").count(), 0, "approved: nothing to approve, and revoking is a designer's");
+  // Their own decision waits for someone else: no Approve for its author.
+  await desk.evaluate(() => { decisions.push({ id: "D-9", text: "Rows stay dense", status: "active", side: "developer", unapproved: true, at: "2026-10-04T00:00:00Z", concepts: ["rows"], author: { email: "LOU@example.com", role: "ui-dev-owner" }, origin: { kind: "desk", label: "Added on the Desk" } }); });
+  await desk.goto(`${base}#D-9`);
+  await desk.waitForFunction(() => /Rows stay dense/.test(document.querySelector("#detail")?.textContent || ""));
+  assert.equal(await desk.locator("#detail [data-approve-decision]").count(), 0, "its author does not approve it");
 }));
 
 // An option that names the decisions it rests on, one of them revoked.
@@ -3044,7 +3065,7 @@ const cards = [
   { id: "C-7", kind: "request", title: "Sent", status: "handed-off", updated: at, triage, created_by: bob, spec: { issue_url: "https://github.com/acme/w/issues/31" }, sent_card: "C-8" },
   { id: "C-8", kind: "issue", title: "Build the spend column", status: "open", bucket: "sprint", designed: { card: "C-7", title: "Sent", at } },
   { id: "C-9", kind: "issue", title: "Still open", status: "open", bucket: "sprint" },
-  { id: "C-6", kind: "request", title: "Spec with a question", status: "spec", triage, created_by: bob, spec: { asset: "A-9" },
+  { id: "C-6", kind: "request", title: "Spec with a question", status: "spec", triage, created_by: bob, approved: { by: bob, at }, spec: { asset: "A-9", review: "draft" },
     threads: [{ id: "T-1", kind: "asks", state: "open", step: "handoff", messages: [{ by: { agent: true }, at, text: "The spec waits for one answer." }],
       questions: [{ text: "What does an empty list show?", why: "No option shows it.", options: ["A short hint", "Nothing"], suggested: "A short hint" }] }] },
 ];
@@ -3095,10 +3116,13 @@ test("For Developers: the UI dev owner moves it there, a developer but its autho
   assert.match(await desk.$eval("#detail .line5 li:nth-child(4)", (e) => e.dataset.tip || e.title), /^Approved: .*dana@example\.com for developers/, "the stage line names who approved it");
   assert.equal(await count("[data-size]"), 0, "an approved request keeps its size");
 
-  // docs/handoff.md step 4: a question the spec leaves open is asked on the Desk, next to the spec.
-  assert.match(await card("dana", "C-6"), /Before it goes to developers, Design Desk needs your answers/);
-  assert.equal(await count("[data-send-form]"), 1, "the question is a form on the card");
-  assert.equal(await count("details.fold[open] #spec-body"), 1, "the spec it will send is open to read");
+  // docs/handoff.md step 2: a question the spec leaves open is asked on the Desk, next to the spec.
+  assert.match(await card("dana", "C-6"), /Before Design Desk writes the spec, it needs your answers/);
+  assert.equal(await count(".spec-banner[data-s=asks] [data-specq-step]"), 1, "the question is asked in the spec's banner, one at a time");
+  assert.equal((await desk.textContent("#detail .line5 li:nth-child(4) .l5-q")).trim(), "1 question", "the strip's Approved step says a question waits");
+  assert.match(await desk.getAttribute("#detail .line5", "aria-label"), /^Stage 4 of 5: Approved, a question waits for your answers$/);
+  assert.equal(await count("[data-send-form]"), 0, "and not a second time as a form below");
+  assert.equal(await count(".spec-banner [data-spec-read]"), 1, "a spec written before it asked still reads");
 
   // docs/issues.md → On the Desk: the sent issue is linked both ways and leaves the open lists.
   assert.match(await card("dana", "C-7"), /With developers[\s\S]*Sent [\s\S]*Issue #31 ↗[\s\S]*see it in Issues\s*C-8/);
@@ -3139,18 +3163,200 @@ test("Sent to developers: one row per issue and pull request; a pull request's c
   const base = desk.url().replace(/[?#].*$/, "");
   const rows = async (id) => {
     await desk.goto(`${base}#${id}`);
-    await desk.waitForFunction((n) => document.querySelector("#detail h2 .num")?.textContent === n && document.querySelectorAll("#detail .follow-prs li").length > 1, id);
+    await desk.waitForFunction((n) => document.querySelector("#detail h2 .num")?.textContent === n && document.querySelectorAll("#detail .follow-prs li").length > (n === "C-1" ? 0 : 1) && !/…/.test(document.querySelector("#detail .follow-prs")?.textContent || "…"), id);
     return desk.$$eval("#detail .follow-prs li", (xs) => xs.map((x) => [x.firstElementChild, x.lastElementChild].map((e) => e.textContent.replace(/\s+/g, " ").trim()).join(" | ")));
   };
-  assert.deepEqual(await rows("C-1"), ["Open | Issue #31 ↗", "None | Pull request"], "no pull request yet is a grey None row; no read time");
-  assert.equal(await desk.locator("#detail .follow-prs .chip:not([data-o])").count(), 1, "None has no state colour");
+  assert.deepEqual(await rows("C-1"), ["Open | Issue #31 ↗"], "the issue's row; no read time");
+  assert.match((await desk.textContent("#detail .build-sec")).trim(), /^Build\s*None yet$/, "no pull request yet: Build says None yet");
   assert.doesNotMatch(await desk.textContent("#detail .sent"), /When it ships|No pull request builds it yet|on GitHub ↗/, "the old lines are gone from the box");
   assert.deepEqual(await rows("C-2"), ["Open | Issue #32 ↗·assigned to dana", "Merged | PR #50 ↗·Spend column·by dana·see it in PR ChangesC-3"], "each pull request on its own row, linked to its card");
   assert.equal(await desk.getAttribute('#detail .follow-prs a[href$="/pull/50"]', "href"), "https://github.com/acme/w/pull/50");
   await desk.click('#detail .follow-prs [data-card="C-3"]');
   await desk.waitForFunction(() => document.querySelector("#detail h2 .num")?.textContent === "C-3");
-  assert.match(await desk.textContent("#detail"), /Builds a design from Design Desk[\s\S]*Being built[\s\S]*Issue #32 ↗/, "the change card links the request it builds");
+  assert.match(await desk.textContent("#detail"), /Builds C-2[\s\S]*Being built[\s\S]*Issue #32 ↗/, "the change card links the request it builds");
   assert.equal(await desk.locator('#detail .sent [data-card="C-2"]').count(), 1);
+}));
+
+// docs/desk-page.md → Designs, A request's state in the list: a request's Build section and its Build
+// state; a change's Builds R-<n> line and a suggestion with Link / Not this one.
+const LINKED = (me) => `<script>
+window.posts = [];
+const at = "2026-11-03T10:00:00Z", triage = { verdict: "design", reasons: [] }, bob = { email: "bob@example.com", role: "designer" };
+const cards = [
+  { id: "R-1", kind: "request", title: "Being built", status: "handed-off", for: "developers", building: true, updated: at, triage, created_by: bob, approved: { by: bob, at }, design_id: "G-1", spec: { issue_url: "https://github.com/acme/w/issues/32" },
+    build_prs: [{ card: "P-1", title: "Spend column", pr: 50, repo: "acme/w", url: "https://github.com/acme/w/pull/50", state: "open", how: "confirmed", verdict: "differs", differences: 2 },
+      { card: "P-3", title: "Spend, part two", pr: 52, repo: "acme/w", url: "https://github.com/acme/w/pull/52", state: "draft", how: "explicit", verdict: "matches", differences: 0 }] },
+  { id: "R-2", kind: "request", title: "Waiting", status: "handed-off", for: "developers", building: false, updated: at, triage, created_by: bob, approved: { by: bob, at }, design_id: "G-2", spec: { issue_url: "https://github.com/acme/w/issues/33" }, build_prs: [],
+    may_build_prs: [{ card: "P-2", title: "Agents table", pr: 51, repo: "acme/w", url: "https://github.com/acme/w/pull/51", state: "open", reason: "It changes the agents table, which the design changes." }] },
+  { id: "P-1", kind: "change", title: "Spend column", status: "new", updated: at, source: { repo: "acme/w", pr: 50, url: "https://github.com/acme/w/pull/50" },
+    builds: { card: "R-1", title: "Being built", at, url: "https://github.com/acme/w/issues/32", how: "confirmed" }, build_link: { request: "R-1", by: { email: "lou@example.com", name: "Lou" }, at } },
+  { id: "P-2", kind: "change", title: "Agents table", status: "new", updated: at, source: { repo: "acme/w", pr: 51, url: "https://github.com/acme/w/pull/51" }, builds: null,
+    may_build: [{ request: "R-2", reason: "It changes the agents table, which the design changes." }] },
+  { id: "P-3", kind: "change", title: "Spend, part two", status: "new", updated: at, source: { repo: "acme/w", pr: 52, url: "https://github.com/acme/w/pull/52", draft: true } },
+];
+const records = [{ key: "acme/w#32", kind: "issue", state: "open", assignees: [], labels: [], linked: [{ title: "Spend column", url: "https://github.com/acme/w/pull/50", state: "open" }] },
+  { key: "acme/w#33", kind: "issue", state: "open", assignees: [], labels: [], linked: [] }];
+window.platform = { async request({ method, path, body }) {
+  if (method === "POST") { posts.push({ path, body: body && JSON.parse(body) }); return { status: 200, contentType: "application/json", body: "{}" }; }
+  const one = path.startsWith("/api/cards/") && cards.find((c) => c.id === decodeURIComponent(path.slice(11)));
+  const answer = path === "/api/me" ? ${JSON.stringify(me)}
+    : path === "/api/cards" ? { cards } : path === "/api/agenda" ? { agenda: [] } : path.startsWith("/api/github") ? { records } : one ? { card: one } : {};
+  return { status: 200, contentType: "application/json", body: JSON.stringify(answer) };
+} };
+try { localStorage.setItem("desk-guide-seen", "1"); } catch {}
+</script>`;
+const LINKER = { role: "ui-dev-owner", email: "lou@example.com", simple: false, can: { "handle-small": true, designs: true, built: true } };
+
+test("linked builds: the request's Build section and Build state, the change's Builds line, Link and Not this one", (t) => open(t, LINKED(LINKER), async (desk) => {
+  const base = desk.url().replace(/[?#].*$/, "");
+  const go = async (id, ready) => { await desk.goto(`${base}#${id}`); await desk.waitForFunction(([n, sel]) => document.querySelector("#detail h2 .num")?.textContent === n && (!sel || document.querySelector(sel)), [id, ready]); };
+  const lines = (sel) => desk.$$eval(sel, (xs) => xs.map((x) => [x.firstElementChild, x.lastElementChild].map((e) => e.textContent.replace(/\s+/g, " ").trim()).join(" | ")));
+  await go("R-1", "#detail .build-prs li");
+  assert.deepEqual(await lines("#detail .build-prs li"), ["Open | PR #50 ↗·Spend column·2 differences·see it in PR ChangesP-1", "Draft | PR #52 ↗·Spend, part two·Matches the design·see it in PR ChangesP-3"],
+    "one line per pull request that builds it, its verdict and its card; the issue's own copy of PR #50 is not a second line");
+  assert.match(await desk.textContent("#detail .status"), /Build: a pull request is ready/, "its state says Build");
+  await go("R-2", "#detail .build-sec");
+  assert.match((await desk.textContent("#detail .build-sec")).trim(), /^Build\s*None yet\s*May build R-2/, "a suggestion is no line of its own, and None yet stays");
+  assert.equal((await desk.textContent("#detail .build-sec .maybe-build p")).replace(/\s+/g, " ").trim(), "May build R-2: PR #51 ↗ Agents table, see it in PR ChangesP-2. It changes the agents table, which the design changes.", "the request shows the suggestion too, with its reason");
+  assert.doesNotMatch(await desk.textContent("#detail .status"), /Build: a pull request/);
+  await desk.click('#detail .build-sec [data-build-link="R-2"]');
+  await desk.waitForFunction(() => window.posts.length === 1);
+  await desk.click('#detail .build-sec [data-not-builds="R-2"]');
+  await desk.waitForFunction(() => window.posts.length === 2);
+  assert.deepEqual(await desk.evaluate(() => window.posts.splice(0)), [{ path: "/api/cards/P-2/build-link", body: { request: "R-2", link: true } }, { path: "/api/cards/P-2/build-link", body: { request: "R-2", link: false } }], "Link and Not this one on the request act on its pull request's change");
+
+  assert.equal(await desk.evaluate(() => [...document.querySelectorAll("#list .row")].find((r) => r.querySelector('[data-card="R-1"]'))?.querySelector(".sdot .w")?.textContent ?? "not listed"), "Build", "the list's state word");
+
+  await go("P-1");
+  assert.match(await desk.textContent("#detail .builds"), /^Builds R-1\s*This pull request builds Being built\s*R-1, sent to developers as Issue #32 ↗; its design and spec are there\. Linked by you\. Not this one$/, "who linked it, and Not this one to take it back");
+  await go("P-2", "#detail .maybe-build");
+  assert.equal((await desk.textContent("#detail .maybe-build p")).replace(/\s+/g, " ").trim(), "May build R-2 (WaitingR-2): It changes the agents table, which the design changes.");
+  assert.equal(await desk.locator("#detail .builds").count(), 0, "a suggestion is no Builds line");
+  await desk.click('#detail [data-build-link="R-2"]');
+  await desk.waitForFunction(() => window.posts.length === 1);
+  await desk.click('#detail .maybe-build [data-not-builds="R-2"]');
+  await desk.waitForFunction(() => window.posts.length === 2);
+  assert.deepEqual(await desk.evaluate(() => window.posts), [{ path: "/api/cards/P-2/build-link", body: { request: "R-2", link: true } }, { path: "/api/cards/P-2/build-link", body: { request: "R-2", link: false } }]);
+
+  await desk.click('[data-tab="designs"]');
+  await desk.waitForSelector('#list [data-card="R-1"]');
+  assert.deepEqual(await desk.$$eval("#list .row .open", (xs) => xs.map((x) => [x.dataset.card, x.querySelector(".bchip")?.textContent || ""])), [["R-1", "Build"], ["R-2", ""]], "To build says Build on its row");
+}));
+
+// docs/desk-page.md → Designs: a request approved and not sent shows a suggestion once, in its
+// status box; one no longer approved offers no Link, which the store would refuse.
+const NOT_SENT = (me) => LINKED(me).replace('  { id: "P-1", kind: "change", title: "Spend column"', `  { id: "R-3", kind: "request", title: "Not sent", status: "spec", updated: at, triage, created_by: bob, approved: { by: bob, at }, build_prs: [],
+    may_build_prs: [{ card: "P-2", title: "Agents table", pr: 51, repo: "acme/w", url: "https://github.com/acme/w/pull/51", state: "open", reason: "Same table." }] },
+  { id: "R-4", kind: "request", title: "Reopened", status: "variants", updated: at, triage, created_by: bob, build_prs: [],
+    may_build_prs: [{ card: "P-2", title: "Agents table", pr: 51, repo: "acme/w", url: "https://github.com/acme/w/pull/51", state: "open", reason: "Same table." }] },
+  { id: "P-1", kind: "change", title: "Spend column"`);
+test("linked builds: a request not sent shows its suggestion once; one no longer approved offers no Link", (t) => open(t, NOT_SENT(LINKER), async (desk) => {
+  const base = desk.url().replace(/[?#].*$/, "");
+  const go = async (id, ready) => { await desk.goto(`${base}#${id}`); await desk.waitForFunction(([n, sel]) => document.querySelector("#detail h2 .num")?.textContent === n && (!sel || document.querySelector(sel)), [id, ready]); };
+  await go("R-3", "#detail .build-sec");
+  assert.deepEqual([await desk.locator("#detail .build-sec").count(), await desk.locator('#detail [data-build-link="R-3"]').count()], [1, 1], "approved and not sent: one Build section, with the suggestion alone");
+  assert.doesNotMatch(await desk.textContent("#detail .build-sec"), /None yet/);
+  await go("R-4", "#detail .maybe-build");
+  assert.equal(await desk.locator("#detail [data-build-link], #detail [data-not-builds]").count(), 0, "a request no longer approved offers no Link");
+}));
+
+// docs/desk-page.md → A change's differences from its design: one row each, its state, the three
+// actions for who may; the fixed ones folded.
+const DIFFS = (me, conflicts = []) => `<script>
+window.posts = [];
+const at = "2026-11-03T10:00:00Z", lou = { email: "lou@example.com", name: "Lou", role: "ui-dev-owner" }, bob = { email: "bob@example.com", role: "designer" };
+const cards = [
+  { id: "R-1", kind: "request", title: "Calmer spend", status: "handed-off", for: "developers", building: true, updated: at, triage: { verdict: "design", reasons: [] }, created_by: bob, approved: { by: bob, at }, design_id: "G-1",
+    build_prs: [{ card: "P-1", title: "Spend column", pr: 50, repo: "acme/w", url: "https://github.com/acme/w/pull/50", state: "open", how: "explicit", verdict: "differs", differences: 3, accepted: 1 }] },
+  { id: "P-1", kind: "change", title: "Spend column", status: "new", updated: at, for: "developers", conflicts: ${JSON.stringify(conflicts)}, source: { repo: "acme/w", pr: 50, url: "https://github.com/acme/w/pull/50" },
+    builds: { card: "R-1", title: "Calmer spend", at, url: null, how: "explicit" },
+    design_check: { request: "R-1", verdict: "differs", sha: "9c1e7a4f2b", summary: "A label reads otherwise.", differences: [
+      { key: "spend label", element: "Spend label", what: "It says of.", new_in: "9c1e7a4f2b" },
+      { key: "E-4", element: "Spend pill", card: "E-4", what: "It is blue.", asked: { by: lou, at } },
+      { key: "icon", element: "Icon", what: "Missing.", fix: { by: lou, at } },
+      { key: "width", element: "Width", what: "Wider.", accepted: { by: lou, at, decision: "D-9" } },
+      { key: "line", element: "Limit line", what: "Gone.", fixed: { sha: "9c1e7a4f2b", at } }] } },
+];
+window.platform = { async request({ method, path, body }) {
+  if (method === "POST") { posts.push({ path, body: body && JSON.parse(body) }); return { status: 200, contentType: "application/json", body: "{}" }; }
+  const one = path.startsWith("/api/cards/") && cards.find((c) => c.id === decodeURIComponent(path.slice(11)));
+  const answer = path === "/api/me" ? ${JSON.stringify(me)} : path === "/api/cards" ? { cards } : path === "/api/agenda" ? { agenda: [] } : one ? { card: one } : {};
+  return { status: 200, contentType: "application/json", body: JSON.stringify(answer) };
+} };
+try { localStorage.setItem("desk-guide-seen", "1"); } catch {}
+</script>`;
+const OWNER = { role: "ui-dev-owner", email: "lou@example.com", simple: false, can: { "handle-small": true, comment: true, designs: true } };
+
+test("differences from the approved design: a table with each one's state; Fix in code, Fine as built, Ask the designer for who may", (t) => open(t, DIFFS(OWNER), async (desk) => {
+  const base = desk.url().replace(/[?#].*$/, "");
+  await desk.goto(`${base}#P-1`);
+  await desk.waitForSelector("#detail .dcheck .dtab");
+  const rows = () => desk.$$eval("#detail .dcheck > .dtab .ft-r", (xs) => xs.map((x) => [x.querySelector(".ft-s").textContent.trim(), x.querySelector(".ft-d p").textContent.trim(), [...x.querySelectorAll("[data-dd-act]")].map((b) => b.textContent.trim())]));
+  assert.deepEqual(await rows(), [
+    ["New", "Spend label: It says of.", ["Fix in code", "Fine as built", "Ask the designer"]],
+    ["Asked a designer · you", "Spend pill E-4: It is blue.", ["Fix in code", "Fine as built", "Undo"]],
+    ["Fix asked · you", "Icon: Missing.", ["Fine as built", "Ask the designer", "Undo"]],
+    ["Fine as built · you D-9", "Width: Wider.", ["Fix in code", "Ask the designer", "Undo"]]], "one row per difference not fixed, its state and what may be done");
+  assert.equal(await desk.getAttribute('#detail .dcheck .ft-s a[data-ref="D-9"]', "href"), "#D-9", "an accepted one links the decision it recorded");
+  assert.equal(await desk.locator("#detail .dcheck > .dtab .ft-r").first().locator("figure, .hint").count(), 2, "both sides, a picture or No picture");
+  assert.match(await desk.textContent("#detail .dc-fixed > summary"), /^Fixed · 1$/);
+  assert.match(await desk.textContent("#detail .dc-fixed .ft-s"), /^Fixed in 9c1e7a4$/);
+  assert.equal(await desk.locator("#detail .dc-fixed [data-dd-act]").count(), 0, "nothing to do on a fixed one");
+  const hint = await desk.textContent("#detail .dcheck");
+  assert.match(hint, /The UI dev owner settles each one first: fix it in code, keep it as built, or ask a designer about a bigger one\./);
+  assert.doesNotMatch(hint, /A designer decides whether it stays/);
+
+  // Fix in code opens a box; its words become the draft.
+  await desk.click('#detail [data-dd-act="fix"][data-dd-key="spend label"]');
+  await desk.waitForSelector("#detail [data-dc-text]");
+  assert.equal(await desk.inputValue("#detail [data-dc-text]"), "It says of.");
+  await desk.fill("#detail [data-dc-text]", "Use the slash.");
+  await desk.click('#detail [data-dc-add="spend label"]');
+  await desk.waitForFunction(() => window.posts.length === 1);
+  await desk.click('#detail [data-dd-act="fine"][data-dd-key="E-4"]');
+  await desk.waitForFunction(() => window.posts.length === 2);
+  await desk.click('#detail [data-dd-act="none"][data-dd-key="width"]');
+  await desk.waitForFunction(() => window.posts.length === 3);
+  await desk.click('#detail [data-dd-act="ask"][data-dd-key="icon"]');
+  await desk.waitForFunction(() => window.posts.length === 4);
+  assert.deepEqual(await desk.evaluate(() => window.posts), [
+    { path: "/api/cards/P-1/design-difference", body: { key: "spend label", action: "fix", text: "Use the slash." } },
+    { path: "/api/cards/P-1/design-difference", body: { key: "E-4", action: "fine" } },
+    { path: "/api/cards/P-1/design-difference", body: { key: "width", action: "none" } },
+    { path: "/api/cards/P-1/design-difference", body: { key: "icon", action: "ask" } }]);
+
+  await desk.goto(`${base}#R-1`);
+  await desk.waitForSelector("#detail .build-prs li");
+  assert.match(await desk.textContent("#detail .build-prs li"), /3 differences, 1 fine as built/, "the Build line counts open ones");
+}));
+
+test("differences from the approved design: no actions for a developer, nor for a UI dev owner on a change against a decision in force", async (t) => {
+  for (const [me, conflicts] of [[{ role: "developer", email: "dev@example.com", simple: false, can: { comment: true } }, []], [OWNER, [{ decision: "D-1", why: "x", status: "active", text: "Pills stay green" }]]]) {
+    await open(t, DIFFS(me, conflicts), async (desk) => {
+      const base = desk.url().replace(/[?#].*$/, "");
+      await desk.goto(`${base}#P-1`);
+      await desk.waitForSelector("#detail .dcheck .dtab");
+      assert.equal(await desk.locator("#detail .dcheck .ft-r").count(), 5, me.role);
+      assert.equal(await desk.locator("#detail [data-dd-act]").count(), 0, `${me.role}: sees them, settles none`);
+      assert.match(await desk.textContent("#detail .dcheck .ft-s"), /New/);
+    });
+  }
+});
+
+test("linked builds: who may not mark a change For Developers handled sees no Link; simple mode's pill reads Build, kept In dev", (t) => open(t, LINKED({ role: "developer", email: "dev@example.com", simple: true, can: {} }), async (desk) => {
+  const base = desk.url().replace(/[?#].*$/, "");
+  await desk.goto(`${base}#P-2`);
+  await desk.waitForSelector("#detail .maybe-build");
+  assert.equal(await desk.locator("#detail [data-build-link], #detail [data-not-builds]").count(), 0);
+  await desk.goto(`${base}#R-1`);
+  await desk.waitForFunction(() => document.querySelector("#detail .sh-line .spill")?.textContent === "Build");
+  assert.equal(await desk.getAttribute("#detail .sh-line .spill", "data-s"), "build");
+  await desk.goto(`${base}#R-2`);
+  await desk.waitForFunction(() => document.querySelector("#detail .sh-line .spill")?.textContent === "In dev");
+  await desk.click("details.sf > summary");
+  await desk.click('[data-simf="states:dev"]');
+  await desk.waitForFunction(() => document.querySelector('#list [data-card="R-1"] .spill'));
+  assert.deepEqual(await desk.$$eval("#list [data-card]", (xs) => xs.filter((x) => x.dataset.card.startsWith("R-")).map((x) => [x.dataset.card, x.querySelector(".spill").textContent])), [["R-1", "Build"], ["R-2", "In dev"]], "in the In dev group");
 }));
 
 // Deciding straight away (docs/desk.md → Deciding straight away): the UI dev owner's buttons,
@@ -3649,6 +3855,17 @@ test("in simple mode the bell leaves out issues, in its rows and its count, and 
   await desk.click("#bell-btn");
   await desk.click('#notes [data-only="0"]');
   assert.deepEqual(await desk.$$eval("#notes [data-note] .ti .num", (els) => els.map((e) => e.textContent)), ["C-7", "C-8", "C-9", "D-1", "C-2"], "full mode shows every row again");
+}));
+
+// A decision someone not on the design side approved: the bell's row says so (docs/desk-page.md → Notifications).
+test("the bell names a decision a UI dev owner approved: Decision approved", (t) => open(t, SIMPLE_BELL.replace('row(4, "new-decision", "D-1", "decision", "A decision")', 'row(4, "decision-approved", "D-1", "decision", "Limits reset weekly")').replace("simple: true,", "simple: false,"), async (desk) => {
+  await desk.waitForFunction(() => document.querySelector("#bell-count")?.hidden === false);
+  await desk.click("#bell-btn");
+  // The rows are drawn after the click: wait for its row, never read the list before it is there.
+  await desk.waitForFunction(() => [...document.querySelectorAll("#notes [data-note]")].some((e) => /D-1/.test(e.textContent)));
+  const text = await desk.$$eval("#notes [data-note]", (els) => els.map((e) => e.textContent).find((x) => /D-1/.test(x)) || "");
+  assert.match(text, /Decision approved/);
+  assert.doesNotMatch(text, /decision-approved/, "its words, not its event");
 }));
 
 test("the bell counts what is For you, opens on it, reads a row only on its click, shows All on a click, and a row lands on its message; a menu button without data-keep still closes its menu", (t) => open(t, BELL, async (desk) => {
@@ -4311,7 +4528,7 @@ const ticked = (desk) => desk.$eval(".sf .menu", (m) => { const on = (g) => [...
 test("simple mode lists every request and change in one list, each in one state, and its menu has one entry for them", (t) => open(t, DESK(SIMPLE_ME, SIMPLE_CARDS), async (desk) => {
   await desk.waitForSelector('#list [data-card="r-check"]');
   assert.equal((await desk.textContent('#nav [data-tab="requests"]')).replace(/\d+$/, "").trim(), "Requests & PRs", "one entry, no PR Changes");
-  assert.deepEqual(await rows(desk), [["r-check", "Design review"], ["r-busy", "Design review"], ["r-draft", "Design review"], ["c-open", "Design review"]], "Design review by default, newest change first, the pill on every row even with one state");
+  assert.deepEqual(await rows(desk), [["r-check", "Design review"], ["r-busy", "Design review"], ["r-draft", "Spec ready"], ["c-open", "Design review"]], "Design review by default, newest change first, the pill on every row even with one state; a spec draft waiting names it");
   assert.equal(await desk.locator('#list [data-card="r-busy"] .dd-spin').count(), 1, "Design Desk at work: the spinner, still Open");
   // On a phone (under 400px) the row has two columns: the spinner and the pill share its third line.
   await desk.setViewportSize({ width: 360, height: 800 });
@@ -4324,7 +4541,7 @@ test("simple mode lists every request and change in one list, each in one state,
   await desk.click('[data-simf="states:proposal"]');
   await desk.click('[data-simf="states:dev"]');
   await desk.click('[data-simf="states:closed"]');
-  assert.deepEqual(await rows(desk), [["r-check", "Design review"], ["r-busy", "Design review"], ["r-draft", "Design review"], ["r-spec", "In dev"], ["r-sent", "In dev"], ["r-built", "Shipped"],
+  assert.deepEqual(await rows(desk), [["r-check", "Design review"], ["r-busy", "Design review"], ["r-draft", "Spec ready"], ["r-spec", "In dev"], ["r-sent", "In dev"], ["r-built", "Shipped"],
     ["r-declined", "Closed"], ["r-decided", "Closed"], ["r-small", "Proposal"], ["c-open", "Design review"], ["c-review", "In dev"], ["c-shipped", "Shipped"], ["c-auto", "No review needed"], ["c-small", "Dev review"]],
     "every item one state, whatever its side; only an archived change is not listed");
   assert.equal(await desk.locator("details.sf[open]").count(), 1, "the menu stays open while ticking");
@@ -4455,7 +4672,7 @@ test("a developer's simple mode starts at Dev review, and Design review holds th
   assert.equal((await desk.textContent("#nav .count")).trim(), "2", "the menu counts what Dev review holds");
   await desk.click("details.sf > summary");
   await desk.click('[data-simf="states:open"]');
-  assert.deepEqual(await rows(desk), [["r-check", "Design review"], ["r-busy", "Design review"], ["r-draft", "Design review"], ["r-small", "Proposal"], ["c-open", "Design review"], ["c-small", "Dev review"]],
+  assert.deepEqual(await rows(desk), [["r-check", "Design review"], ["r-busy", "Design review"], ["r-draft", "Spec ready"], ["r-small", "Proposal"], ["c-open", "Design review"], ["c-small", "Dev review"]],
     "nothing is left out by its side");
 }));
 
@@ -4471,7 +4688,7 @@ test("a For Developers request in feedback is in Dev review for a designer too, 
   assert.match(await desk.textContent('[data-simf="states:proposal"]'), /Dev review\s*2/);
   await desk.click('[data-simf="states:proposal"]');
   await desk.click('[data-simf="states:dev"]');
-  assert.deepEqual(await rows(desk), [["R-6", "Proposal"], ["R-7", "In dev"], ["R-8", "Dev review"]], "in Dev review a request not yet approved says Proposal; a spec draft waiting, Dev review");
+  assert.deepEqual(await rows(desk), [["R-6", "Proposal"], ["R-7", "In dev"], ["R-8", "Spec ready"]], "in Dev review a request not yet approved says Proposal; a spec draft waiting, Spec ready");
 }));
 
 // Simple mode's head of an item (docs/desk-page.md → Simple mode): what it is, where it stands,
@@ -4504,7 +4721,7 @@ const openFeedback = async (desk, where = "head") => { await desk.click(`[data-f
 const verdicts = (desk) => desk.$$eval(".fb-pop [data-fb-v]", (xs) => xs.map((x) => x.dataset.fbV));
 const picked = (desk) => desk.$eval('.fb-pop [data-fb-v][aria-checked="true"]', (x) => x.dataset.fbV);
 
-test("simple mode heads a request with its number, link, state, author and Submit feedback; its Approve sends as soon as the spec is written", (t) => open(t, HEAD_DESK(HEAD_ME, [drawn, slackDraft, prChange]), async (desk) => {
+test("simple mode heads a request with its number, link, state, author and Submit feedback; its Approve leaves the spec to read and send", (t) => open(t, HEAD_DESK(HEAD_ME, [drawn, slackDraft, prChange]), async (desk) => {
   await desk.waitForSelector('#list [data-card="R-5"]');
   await desk.click('#list [data-card="R-5"]');
   await desk.waitForSelector("#detail .shead");
@@ -4520,11 +4737,12 @@ test("simple mode heads a request with its number, link, state, author and Submi
   assert.equal(await picked(desk), "approve");
   await desk.click(".fb-pop [data-fb-send]");
   await desk.waitForSelector("#confirm-dialog[open]");
-  assert.equal(await desk.locator("#cf-check2-wrap").isHidden(), true, "no box to tick: it goes as soon as it is written");
-  assert.match(await desk.textContent("#cf-body"), /as soon as it is written/);
+  assert.equal(await desk.locator("#cf-check2-wrap").isHidden(), true, "no box to tick: simple mode never sends unread");
+  assert.match(await desk.textContent("#cf-body"), /Send to developers/, "the spec waits for Send to developers");
+  assert.doesNotMatch(await desk.textContent("#cf-body"), /as soon as it is written|unless you tick/);
   await desk.click("#cf-ok");
   await desk.waitForFunction(() => posts.some((p) => p.path === "/api/cards/R-5/actions"));
-  assert.equal((await desk.evaluate(() => posts.find((p) => p.path === "/api/cards/R-5/actions").body)).auto_send, true);
+  assert.equal((await desk.evaluate(() => posts.find((p) => p.path === "/api/cards/R-5/actions").body)).auto_send, undefined, "no auto_send");
 }));
 
 // Which design an approval is for (docs/desk-page.md → Submit feedback): picked in the panel, the
@@ -4885,7 +5103,7 @@ test("simple mode: a spec draft that cannot go by itself is Open with Send to de
   await desk.waitForSelector('#list [data-card="R-6"]');
   await desk.click('#list [data-card="R-6"]');
   await desk.waitForSelector("#detail .shead");
-  assert.match(await desk.textContent("#detail .sh-line .spill"), /Design review/);
+  assert.match(await desk.textContent("#detail .sh-line .spill"), /Spec ready/, "in Design review, its pill naming where the spec stands");
   assert.deepEqual(await shActs(desk), ["Send to developers"], "approved: nothing but comments to send, and none waits");
 }));
 
@@ -5420,7 +5638,8 @@ test("who may not approve a request is not offered to take its approval back", (
 }));
 
 // A spec sent back with Ask for changes is not with developers yet: it keeps the review it was in,
-// For Designers and For Developers alike, and its banner says Design Desk rewrites it (docs/desk-page.md → The spec banner).
+// For Designers and For Developers alike, its pill saying Writing spec, and its banner says Design Desk
+// rewrites it (docs/desk-page.md → The spec banner).
 test("a spec sent back for changes keeps its review, not In dev", (t) => open(t, HEAD_DESK(HEAD_ME, [
   { ...drawn, id: "R-7", title: "Rewritten for design", status: "spec", approved: { by: { email: "d@example.com" }, at: "2026-11-18T09:00:00Z" }, spec: { review: "changes", asset: "A-2", asked: { by: { email: "d@example.com" }, at: "2026-11-18T10:00:00Z", note: "Bigger prices." } } },
   { ...drawn, id: "R-8", title: "Rewritten for dev", status: "spec", for: "developers", approved: { by: { email: "d@example.com" }, at: "2026-11-18T09:00:00Z" }, spec: { review: "changes", asset: "A-2" } },
@@ -5432,16 +5651,130 @@ test("a spec sent back for changes keeps its review, not In dev", (t) => open(t,
     await desk.waitForFunction((x) => (document.querySelector("#detail .shead h2")?.textContent || "").includes(x), title);
     return desk.textContent("#detail .sh-line .spill");
   };
-  assert.match(await pill("R-8", "Rewritten for dev"), /Dev review/, "For Developers: still in Dev review");
+  assert.match(await pill("R-8", "Rewritten for dev"), /Writing spec/, "For Developers: still in Dev review, the pill saying where the spec stands");
+  assert.equal(await desk.getAttribute("#detail .sh-line .spill", "data-s"), "writing");
   assert.match(await pill("R-9", "Sent on"), /In dev/, "only a sent spec is In dev");
-  assert.match(await pill("R-10", "Asked to go by itself"), /Design review/, "sent back for changes, whatever its approver asked");
-  assert.match(await pill("R-7", "Rewritten for design"), /Design review/, "For Designers: still in Design review");
+  assert.match(await pill("R-10", "Asked to go by itself"), /Writing spec/, "sent back for changes, whatever its approver asked");
+  assert.match(await pill("R-7", "Rewritten for design"), /Writing spec/, "For Designers: still in Design review");
   await desk.waitForSelector('#detail .spec-banner[data-s="rewriting"]');
   assert.match(await desk.textContent("#detail .spec-banner"), /Design Desk is rewriting the spec as you asked\.\s*Asked by you/);
-  assert.match(await desk.textContent("#detail .sh-line .spill"), /Design review/);
+  assert.match(await desk.textContent("#detail .sh-line .spill"), /Writing spec/);
   assert.equal(await desk.locator("#detail [data-spec-send]").count(), 0, "no send while it is rewritten");
   assert.equal(await desk.locator("#detail .spec-banner [data-spec-read]").count(), 1, "the last version still reads");
   assert.equal(await desk.locator('#detail [data-fb="head"]').count(), 0, "no Submit feedback offering Approve again: it is approved, and nothing waits to be sent");
+}));
+
+// From Approve to Send an approved request stays in its review (docs/desk-page.md → A request's state
+// in the list): its pill says Writing spec, Answers needed or Spec ready, in the list as on its page,
+// and it counts with its review, never with In dev, until its spec is sent.
+const HANDOFF_FORM = (state = "open", id = "T-5") => [{ id, kind: "asks", step: "handoff", state, may: { reply: true }, messages: [{ by: { agent: true }, at: "2026-11-18T09:05:00Z", text: "Two things the design does not settle." }],
+  questions: [{ text: "Empty state?", options: ["A line", "A picture"], suggested: "A line" }, { text: "On a phone?", options: ["Stacked", "Hidden"], suggested: "Stacked" }] }];
+const APPROVED = { by: { email: "d@example.com" }, at: "2026-11-18T09:00:00Z" };
+test("an approved request names where its spec stands, in its review, until it is sent", (t) => open(t, HEAD_DESK(HEAD_ME, [
+  { ...drawn, id: "R-11", title: "Just approved", status: "feedback", approved: APPROVED },
+  { ...drawn, id: "R-12", title: "Questions wait", status: "spec", approved: APPROVED, threads: HANDOFF_FORM() },
+  { ...drawn, id: "R-13", title: "Questions for dev", status: "spec", for: "developers", approved: APPROVED, threads: HANDOFF_FORM() },
+  { ...drawn, id: "R-14", title: "Writing from answers", status: "spec", approved: APPROVED, threads: HANDOFF_FORM("answered"), waiting: [{ kind: "handoff", state: "claimed", created: "2026-11-18T09:10:00Z" }] },
+  { ...drawn, id: "R-15", title: "Spec to send", status: "spec", approved: APPROVED, spec: { review: "draft", asset: "A-2" } },
+  { ...drawn, id: "R-16", title: "Sent to devs", status: "handed-off", approved: APPROVED, spec: { review: "sent", asset: "A-2" } }]), async (desk) => {
+  await desk.evaluate(() => localStorage.setItem("desk-simFilter", JSON.stringify({ states: ["proposal", "open", "dev", "closed"], kinds: ["request", "change"] })));
+  await desk.reload();
+  await desk.waitForSelector('#list [data-card="R-16"]');
+  const row = (id) => desk.$eval(`.row.item:has([data-card="${id}"]) .spill`, (x) => [x.dataset.s, x.textContent.trim()]);
+  assert.deepEqual(await row("R-11"), ["writing", "Writing spec"], "approved, its handoff not started: Writing spec");
+  assert.deepEqual(await row("R-12"), ["answers", "Answers needed"]);
+  assert.deepEqual(await row("R-13"), ["answers", "Answers needed"], "For Developers too");
+  assert.deepEqual(await row("R-14"), ["writing", "Writing spec"], "answered: Design Desk writes the spec");
+  assert.deepEqual(await row("R-15"), ["specready", "Spec ready"]);
+  assert.deepEqual(await row("R-16"), ["dev", "In dev"], "only a sent spec is In dev");
+  assert.match(await desk.$eval('.row.item:has([data-card="R-12"]) .spill', (e) => e.dataset.tip || e.title), /questions before it writes the spec/);
+  await desk.evaluate(() => { location.hash = "#R-12"; });
+  await desk.waitForFunction(() => (document.querySelector("#detail .shead h2")?.textContent || "").includes("Questions wait"));
+  assert.match(await desk.textContent("#detail .sh-line .spill"), /Answers needed/, "the head says the same");
+}));
+
+// The spec's questions, one at a time in its banner (docs/desk-page.md → The spec banner): Back and
+// Next, the picks kept in the browser across a reload, a summary with a way back to each, then one
+// send; Leave the rest sends what is picked. Not a second time as a form below; nothing opens by itself.
+test("the spec banner asks Design Desk's questions one at a time, then sends them all", (t) => open(t, HEAD_DESK(HEAD_ME, [
+  { ...drawn, id: "R-12", title: "Questions wait", status: "spec", approved: APPROVED, threads: HANDOFF_FORM("open", "T-12") },
+  { ...drawn, id: "R-13", title: "Leave some", status: "spec", approved: APPROVED, threads: HANDOFF_FORM("open", "T-13").map((th) => ({ ...th, questions: [th.questions[0], { text: "On a phone?", options: ["Stacked", "Hidden"] }] })) }]), async (desk) => {
+  await desk.waitForSelector("#list");
+  const banner = () => desk.textContent("#detail .spec-banner");
+  await desk.evaluate(() => { location.hash = "#R-12"; });
+  await desk.waitForSelector('#detail .spec-banner[data-s="asks"] [data-specq-step]');
+  assert.match(await banner(), /Before Design Desk writes the spec\s*Question 1 of 2[\s\S]*Two things the design does not settle\.[\s\S]*Empty state\?/);
+  assert.doesNotMatch(await banner(), /On a phone\?/, "one question at a time");
+  assert.equal(await desk.locator("#detail [data-specq-back]").count(), 0, "no Back on the first");
+  assert.match(await desk.textContent('#detail .as-opt:has([value="A line"])'), /recommended/);
+  assert.equal(await desk.locator("#detail [data-send-form]").count(), 0, "not a second time as a form below");
+  assert.equal(await desk.locator("dialog[open]").count(), 0, "nothing opens by itself");
+  await desk.check('#detail [data-specq-opt="T-12|0|1"]');
+  await desk.fill('#detail [data-specq-note="T-12|0"]', "Big one.");
+  await desk.click('#detail [data-specq-next="T-12"]');
+  await desk.waitForFunction(() => /Question 2 of 2/.test(document.querySelector("#detail .spec-banner")?.textContent || ""));
+  assert.match(await banner(), /On a phone\?/);
+  assert.match(await desk.textContent('#detail [data-specq-next="T-12"]'), /Review your answers/);
+  await desk.reload();
+  await desk.waitForSelector('#detail .spec-banner[data-s="asks"] [data-specq-step]');
+  assert.match(await banner(), /Question 2 of 2/, "a reload lands on the same question");
+  await desk.click('#detail [data-specq-next="T-12"]');
+  await desk.waitForSelector('#detail [data-specq-send="T-12"]');
+  const sum = await banner();
+  assert.match(sum, /Your answers, before they go[\s\S]*Empty state\?\s*A picture — Big one\.[\s\S]*On a phone\?\s*Left to Design Desk \(recommended: Stacked\)/);
+  assert.match(sum, /you read it before it goes/);
+  await desk.click('#detail [data-specq-goto="T-12|0"]');
+  await desk.waitForFunction(() => /Question 1 of 2/.test(document.querySelector("#detail .spec-banner")?.textContent || ""));
+  assert.equal(await desk.isChecked('#detail [data-specq-opt="T-12|0|1"]'), true, "the pick is kept");
+  await desk.click('#detail [data-specq-next="T-12"]');
+  await desk.click('#detail [data-specq-next="T-12"]');
+  await desk.click('#detail [data-specq-send="T-12"]');
+  await desk.waitForFunction(() => posts.some((p) => p.path === "/api/threads/T-12/answers"));
+  assert.deepEqual((await desk.evaluate(() => posts.find((p) => p.path === "/api/threads/T-12/answers").body)).answers, [{ choice: "A picture", note: "Big one." }, { choice: null, note: "" }]);
+  assert.equal(await desk.evaluate(() => localStorage.getItem("desk-asks-T-12")), null, "sent: the draft is gone");
+  await desk.evaluate(() => { location.hash = "#R-13"; });
+  await desk.waitForSelector('#detail [data-specq-step="T-13"]');
+  await desk.check('#detail [data-specq-opt="T-13|0|0"]');
+  await desk.click('#detail [data-specq-next="T-13"]');
+  await desk.click('#detail [data-specq-next="T-13"]');
+  await desk.waitForSelector('#detail [data-specq-send="T-13"]');
+  assert.match(await banner(), /On a phone\?\s*Left to Design Desk\s/, "a question with no recommendation is only left to Design Desk");
+  assert.doesNotMatch(await banner(), /recommended: Stacked/, "never a recommendation it does not have");
+  await desk.click('#detail [data-specq-back="T-13"]');
+  await desk.click('#detail [data-specq-rest="T-13"]');
+  await desk.waitForFunction(() => posts.some((p) => p.path === "/api/threads/T-13/answers"));
+  assert.deepEqual((await desk.evaluate(() => posts.find((p) => p.path === "/api/threads/T-13/answers").body)).answers, [{ choice: "A line", note: "" }, { choice: null, note: "" }], "the pick made, the rest left to Design Desk");
+}));
+
+// From Approve on the banner says what Design Desk does: reading the design, and maybe asking; then
+// writing from the answers, saying who gave them. Questions arriving on the request open here: one toast.
+test("the spec banner shows from Approve on, and one toast says when the questions arrive", (t) => open(t, HEAD_DESK(HEAD_ME, [
+  { ...drawn, id: "R-11", title: "Just approved", status: "spec", approved: APPROVED, waiting: [{ kind: "handoff", state: "claimed", created: "2026-11-18T09:00:00Z", started: "2026-11-18T09:01:00Z" }] },
+  { ...drawn, id: "R-14", title: "Answered elsewhere", status: "spec", approved: APPROVED, waiting: [{ kind: "handoff", state: "queued", created: "2026-11-18T09:10:00Z" }],
+    threads: [{ ...HANDOFF_FORM("answered", "T-14")[0], messages: [...HANDOFF_FORM("answered", "T-14")[0].messages, { by: { email: "pat@example.com", name: "Pat Lee" }, at: "2026-11-18T09:09:00Z", text: "**Empty state?**\nA line" }] }] },
+  { ...drawn, id: "R-18", title: "Approved again", status: "spec", approved: { ...APPROVED, at: "2026-11-20T09:00:00Z" }, waiting: [{ kind: "handoff", state: "queued", created: "2026-11-20T09:00:00Z" }], threads: HANDOFF_FORM("answered", "T-18") },
+  { ...drawn, id: "R-19", title: "Stopped", status: "spec", approved: APPROVED }]), async (desk) => {
+  await desk.waitForSelector("#list");
+  await desk.evaluate(() => { localStorage.setItem("desk-asks-T-14", JSON.stringify({ step: 1, answers: [{ choice: "A picture", note: "" }] })); location.hash = "#R-14"; });
+  await desk.waitForSelector('#detail .spec-banner[data-s="writing"]');
+  assert.match(await desk.textContent("#detail .spec-banner"), /Design Desk is writing the spec with the answers\.\s*Answered by (Pat Lee|pat@example\.com) ·[\s\S]*It comes back here to read\./);
+  assert.equal(await desk.evaluate(() => localStorage.getItem("desk-asks-T-14")), null, "answered by someone else: the picks made here are dropped");
+  // Reopened and approved again: an earlier approval's answers are not this one's.
+  await desk.evaluate(() => { location.hash = "#R-18"; });
+  await desk.waitForFunction(() => /reading the design and may have a few questions/.test(document.querySelector("#detail .spec-banner")?.textContent || ""));
+  assert.doesNotMatch(await desk.textContent("#detail .spec-banner"), /Answered by/);
+  // Nothing of Design Desk's queued or at work, and no spec: it says so, with no spinner.
+  await desk.evaluate(() => { location.hash = "#R-19"; });
+  await desk.waitForFunction(() => /Design Desk has not written the spec yet\./.test(document.querySelector("#detail .spec-banner")?.textContent || ""));
+  assert.equal(await desk.locator("#detail .spec-banner .spin").count(), 0);
+  await desk.evaluate(() => { location.hash = "#R-11"; });
+  await desk.waitForFunction(() => /reading the design and may have a few questions/.test(document.querySelector("#detail .spec-banner")?.textContent || ""));
+  assert.equal(await desk.getAttribute("#detail .spec-banner", "data-s"), "writing");
+  assert.equal(await desk.locator("#detail .spec-banner [data-spec-send], #detail .spec-banner [data-spec-read]").count(), 0, "nothing to read or send yet");
+  await desk.evaluate(() => { const c = cards.find((x) => x.id === "R-11"); c.waiting = []; c.threads = [{ id: "T-11", kind: "asks", step: "handoff", state: "open", may: { reply: true }, messages: [{ by: { agent: true }, at: "2026-11-18T09:05:00Z", text: "One thing." }], questions: [{ text: "Empty state?", options: ["A line", "A picture"], suggested: "A line" }] }]; });
+  await desk.waitForSelector('#detail .spec-banner[data-s="asks"]', { timeout: 15000 });
+  await desk.waitForFunction(() => [...document.querySelectorAll(".toast")].some((x) => /Design Desk has 1 question before it writes the spec/.test(x.textContent)));
+  assert.equal(await desk.locator("dialog[open]").count(), 0, "nothing opens by itself");
 }));
 
 // Ask for changes takes a note of any length: the dialog sets no limit, and the note goes whole.
