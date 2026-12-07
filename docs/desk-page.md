@@ -362,7 +362,7 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   `GET /api/me`); with no choice (null) it is off.
   The Desk opens on Requests.
 - **Changes**, on a pull request change's page in both modes: a tile per change on the canvas, drawn
-  as an option's **All elements** — its after picture (else its before), its number, its name cut at
+  as an option's **All elements** — its after picture (else its before), whole, never cropped, its number, its name cut at
   two lines (in full on hover), a pill in the elements' words, **Changed** (a before and an after),
   **New** (a screen the change adds, `new`) or grey **No picture from before** (an after alone not
   known to be new), and where the viewer stands: *Not looked at*, *n notes*, *Changes asked* (a note
@@ -377,8 +377,9 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   the same as before: …"), a click opening it with no Looks good. A tile opens its change in the
   element's dialog ([The element dialog](#the-element-dialog)): its name and pill, **Submit feedback**,
   **‹ n of m ›** through the changes to look at (the unchanged ones among themselves), and ✕ in the
-  head that stays while it scrolls; **Before** beside **After**, or **After** alone, each with its
-  caption and where it came from; **Outline what changed** over them; the separate "What changed"
+  head that stays while it scrolls; **Before** beside **After**, or **After** alone, each whole —
+  as wide as its column and as tall as the window allow, never cut, its outlines scaled with it —
+  with its caption and where it came from; **Outline what changed** over them; the separate "What changed"
   picture is not shown. Under them, for who may comment on an open item: the viewer's notes on it
   waiting in their feedback, a box with the cursor in it, **Add to feedback** (primary) and **Looks
   good** (a mark with no words; then "You marked it as good" with **Undo**, and no Looks good while
@@ -389,6 +390,13 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   counts notes, never marks. With no screens, a line says how they come: Design Desk's own copy of
   the product while one is free (`screens` on), else when the pull request merges; **Add screenshots**
   stays, and a box with **Add to feedback** alone takes notes on the whole pull request.
+- <a id="where-a-picture-came-from"></a>**Where a picture came from**, under every screen's picture on the
+  Desk: one muted icon at the end of its caption (`source`: a person, the pull request, the issue,
+  a real screen, a prototype, an AI drawing, an AI sketch, a test, or not recorded), its sentence
+  the icon's tooltip and name. The caption says only what the picture shows: a sentence or a lead-in
+  that only says where it came from ("An AI drawing from the code, not a real screen", "AI rebuild
+  from the code: …"), and one that repeats its stage ("After: …" under After), are left out, from
+  a change's name too (`captionText`, `captionBeside`).
 - **Differences from Figma on a change** ([desk.md](desk.md) → Reviews): for whoever may mark it
   handled, with the Figma switch on, on an open pull request, the differences of its `figma_check`
   that name this change (`change`) and are still in the table sit above the box: **n differences from

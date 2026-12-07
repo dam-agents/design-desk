@@ -5497,6 +5497,49 @@ for (const simple of [true, false]) {
   }));
 }
 
+// A change's picture shows whole, in its tile and in the dialog, its outlines on their spots; where it
+// came from is one icon with its sentence as the tooltip, never in the caption (docs/desk-page.md → Changes).
+const tallShot = { contentType: "image/svg+xml", encoding: "utf8", data: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="1600"><rect width="200" height="1600" fill="#36c"/></svg>` };
+const drawnChanges = { ...threeChanges, id: "P-9", title: "Pinned sessions",
+  screens: [{ asset: "S-tb", stage: "before", pair: "Left nav", source: "rebuild", caption: "Before: the nav had no Pinned list. An AI drawing from the code before the change, not a real screen" },
+    { asset: "S-ta", stage: "after", pair: "Left nav", source: "rebuild", caption: "AI rebuild from the change's code: the nav, with Pinned above Sessions.", marks: [{ x: 0, y: 0.9, w: 1, h: 0.1 }] },
+    { asset: "S-t1", source: "rebuild", caption: "After: a session's menu with Pin session first. An AI drawing from the code, not a real screen" },
+    { asset: "S-t2", source: "pr", caption: "The usage page" }] };
+const DRAWN_DESK = (me) => REVIEW_DESK(me, [drawnChanges]).replace("const answer = path ===",
+  `if (path.startsWith("/api/assets/S-t")) return json(${JSON.stringify(tallShot)});
+  const answer = path ===`);
+test("a change's tall picture shows whole in its tile and its dialog; where it came from is one icon, never in the caption", (t) => open(t, DRAWN_DESK(HEAD_ME), async (desk) => {
+  await desk.setViewportSize({ width: 1400, height: 900 });
+  await desk.waitForSelector("#list");
+  await desk.evaluate(() => { location.hash = "#P-9"; });
+  await desk.waitForSelector("#detail .chg-tiles");
+  assert.deepEqual(await desk.locator("#detail .chg-tiles .elname").allTextContents(), ["Left nav", "After: a session's menu with Pin session first.", "The usage page"], "a name never says where its picture came from");
+  await desk.waitForFunction(() => [...document.querySelectorAll("#detail .chg-tiles img")].every((i) => i.naturalHeight));
+  assert.deepEqual(await desk.$$eval("#detail .chg-tiles img", (xs) => [...new Set(xs.map((i) => getComputedStyle(i).objectFit))]), ["contain"], "a tile fits its picture, never crops it");
+  // Whole: the picture keeps its shape, inside its figure and the window, and its outline scales with it.
+  const whole = () => desk.$$eval("#element-dialog .cv-col .shot", (fs) => fs.map((f) => {
+    const i = f.querySelector("img").getBoundingClientRect(), b = f.getBoundingClientRect(), c = f.querySelector(".canvas")?.getBoundingClientRect(), m = f.querySelector(".mark");
+    const mk = m && getComputedStyle(m), mt = m ? m.getBoundingClientRect().top + parseFloat(mk.marginTop) * -1 : null;
+    return { ratio: Math.round(i.height / i.width), inside: i.top >= b.top - 1 && i.bottom <= b.bottom + 1 && i.left >= b.left - 1 && i.right <= b.right + 1, fits: i.height <= innerHeight,
+      canvas: c ? Math.abs(c.width - i.width) < 2 && Math.abs(c.height - i.height) < 2 : null, mark: m ? Math.round((mt - i.top) / i.height * 10) / 10 : null };
+  }));
+  await desk.click('#detail [data-chg-open="Left nav"]');
+  await desk.waitForFunction(() => [...document.querySelectorAll("#element-dialog .cv-col img")].length === 2 && [...document.querySelectorAll("#element-dialog .cv-col img")].every((i) => i.naturalHeight));
+  assert.deepEqual(await whole(), [{ ratio: 8, inside: true, fits: true, canvas: null, mark: null }, { ratio: 8, inside: true, fits: true, canvas: true, mark: 0.9 }]);
+  assert.deepEqual(await desk.locator("#element-dialog .cv-col figcaption .cap").allTextContents(), ["The nav had no Pinned list.", "The nav, with Pinned above Sessions."], "no stage said twice, no source in the words");
+  assert.deepEqual(await desk.$$eval("#element-dialog .cv-col .src-ico", (xs) => xs.map((x) => [x.dataset.src, x.dataset.tip || x.getAttribute("title"), x.getAttribute("aria-label")])),
+    [["rebuild", "AI drawing from the code, not a real screen", "AI drawing from the code, not a real screen"], ["rebuild", "AI drawing from the code, not a real screen", "AI drawing from the code, not a real screen"]], "one icon a picture, its sentence the tooltip");
+  assert.doesNotMatch(await desk.textContent("#element-dialog .cv-pair"), /not a real screen/, "the sentence is never text on the page");
+  await desk.click('#element-dialog [data-chg-nav="1"]');
+  await desk.waitForFunction(() => document.querySelector("#element-dialog .cv-col img")?.naturalHeight && document.querySelectorAll("#element-dialog .cv-col").length === 1);
+  assert.deepEqual(await whole(), [{ ratio: 8, inside: true, fits: true, canvas: null, mark: null }], "a lone tall screen too");
+  assert.equal(await desk.textContent("#element-dialog .cv-col figcaption .cap"), "A session's menu with Pin session first.");
+  await desk.click('#element-dialog [data-chg-nav="1"]');
+  await desk.waitForFunction(() => document.querySelector("#element-dialog .elbar h2")?.textContent === "The usage page");
+  assert.equal(await desk.$eval("#element-dialog .src-ico", (x) => x.dataset.tip || x.title), "Screenshot from the pull request");
+  assert.equal(await desk.textContent("#element-dialog .cv-col figcaption .cap"), "The usage page", "a caption that names no source stays as it is");
+}));
+
 test("a change's tile marks how far the viewer got; Looks good moves on, the last opens Submit feedback in the dialog, Approve picked", (t) => open(t, CHANGES_DESK(HEAD_ME), async (desk) => {
   const marks = () => desk.$$eval("#detail .chg-tile", (bs) => bs.map((b) => b.dataset.m || ""));
   const shown = () => desk.textContent("#element-dialog .elbar h2");

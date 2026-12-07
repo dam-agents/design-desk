@@ -409,7 +409,7 @@
   /* Changes as tiles (docs/desk-page.md → Changes): an option's All elements, on the same canvas. */
   .chg-canvas { padding: 16px; border-radius: var(--radius); background: var(--canvas) radial-gradient(circle, var(--dot) 1px, transparent 1.4px) 0 0 / 18px 18px; }
   .chg-tiles .elname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.8em; }
-  .chg-tiles .elpic { background: var(--bg); } .chg-tiles .elpic img { object-fit: cover; object-position: top; }
+  .chg-tiles .elpic { background: var(--bg); }
   .chg-tiles .elpic .ono { position: absolute; top: 8px; left: 8px; margin: 0; background: var(--ink); }
   .chip.todo { background: none; border: 1px dashed var(--line); }
   .chg-tile[data-m="ok"] { border-color: color-mix(in srgb, var(--approved) 45%, var(--line)); } .chg-tile[data-m="changes"] { border-color: color-mix(in srgb, var(--waiting) 45%, var(--line)); } .chip.warn-line { background: none; border: 1px solid var(--warn); color: var(--warn); }
@@ -427,6 +427,13 @@
   .cv-pair { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 12px; } .cv-pair[style*="--cols:1"] { max-width: 760px; }
   .cv-lab { font-size: var(--fs-micro); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
   .cv-col .shot { margin: 0; }
+  /* A change's picture shows whole: as wide as its column allows and as tall as the window does,
+     never cut; its outlines scale with it (docs/desk-page.md → Changes). */
+  #element-dialog .cv-col .shot { background: var(--soft); }
+  #element-dialog .cv-col .shot img { width: auto; max-width: 100%; height: auto; min-height: 0; max-height: max(240px, calc(100vh - 340px)); object-fit: contain; margin: 0 auto; }
+  #element-dialog .cv-col .shot .pic { max-height: none; overflow: visible; }
+  #element-dialog .cv-col .shot .canvas { width: fit-content; max-width: 100%; margin: 0 auto; }
+  #element-dialog .cv-col .shot figcaption { background: var(--panel); }
   .chg-foot { display: grid; gap: 8px; padding: 16px; background: var(--soft); border-top: 1px solid var(--line); } .chg-foot .dbub { background: var(--warn-soft); }
   .chg-foot textarea { background: var(--panel); }
   .chg-foot .bar { display: flex; gap: 8px; align-items: center; } .chg-foot .bar .grow { flex: 1; }
@@ -612,7 +619,8 @@
   @media (max-width: 640px) { .shots.stages { grid-template-columns: 1fr; } .shot-gap { display: none; } }
   .shot { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); cursor: zoom-in; }
   .shot img { display: block; width: 100%; min-height: 120px; background: var(--soft); object-fit: cover; object-position: top; max-height: var(--shot-h); }
-  .shot figcaption { padding: 8px 12px; font-size: var(--fs-meta); color: var(--muted); }
+  .shot figcaption { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; font-size: var(--fs-meta); color: var(--muted); } .shot figcaption .cap { flex: 1; min-width: 0; }
+  .src-ico { flex: none; display: inline-flex; margin-left: auto; color: var(--muted); cursor: help; } .src-ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   /* The design catalog: one part in each state, a picture of it alone beside what it covers. */
   .catalog { margin: 0 0 16px; } .catalog h4 { margin: 8px 0; font-size: var(--fs-ui); }
   .catalog ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--shot-w) * 1.6)), 1fr)); gap: 12px; }
@@ -5211,11 +5219,33 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   const decode = (a) => (a.encoding === "base64" ? new TextDecoder().decode(Uint8Array.from(atob(a.data), (ch) => ch.charCodeAt(0))) : a.data);
 
   // ---------- shared pieces of a page ----------
-  // Every picture says where it came from: a person's own, a real screen, a screenshot from the
-  // pull request or the issue, or one AI drew, which is never a real screen.
+  // Every picture says where it came from, once: an icon by it, its sentence the icon's tooltip
+  // (docs/desk-page.md → Where a picture came from). A person's own, a real screen, a screenshot
+  // from the pull request or the issue, or one AI drew, which is never a real screen.
   const FROM = { pr: "Screenshot from the pull request", issue: "Screenshot from the GitHub issue", instance: "Real screen, taken on the live product", prototype: "Real screen, taken on the live prototype",
     rebuild: "AI drawing from the code, not a real screen", sketch: "AI sketch, not a real screen", test: "Screenshot from an automated test" };
   const fromOf = (s) => s.source === "person" ? `Added by ${personName(s.by?.email)}` : FROM[s.source] || "Where it came from is not recorded";
+  const FROM_ICON = {
+    person: `<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>`,
+    pr: `<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5"/>`,
+    issue: `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/>`,
+    instance: `<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>`,
+    prototype: `<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M10 8l4 2-4 2z"/>`,
+    rebuild: `<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>`,
+    sketch: `<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>`,
+    test: `<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>`,
+    "": `<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>` };
+  const fromIcon = (s) => { const t = fromOf(s), k = s.source in FROM_ICON ? s.source : ""; return `<span class="src-ico" data-src="${esc(k)}" role="img" aria-label="${esc(t)}" title="${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true">${FROM_ICON[k]}</svg></span>`; };
+  // A caption says what a picture shows, never where it came from: a sentence that only says that
+  // ("An AI drawing from the code, not a real screen"), or a lead-in that does ("AI rebuild from the
+  // code: …"), is left out — the icon says it.
+  const SOURCE_ONLY = /\bnot a real screen\b|^(an? )?ai (drawing|drawn|rebuild|rebuilt|sketch)\b.*\bfrom\b|^(a )?screenshot (from|of) (the |an )?(pull request|github issue|issue|automated test)\b[^.]*\.?$|^(a )?real screen, taken\b/i;
+  const SOURCE_LEAD = /^(an? )?ai (drawing|drawn|rebuild|rebuilt|sketch)\b[^:.]*:\s*/i;
+  const captionText = (t) => {
+    const s = String(t || "").trim(), led = s.replace(SOURCE_LEAD, "");
+    const said = led.split(/(?<=[.!?])\s+/).filter((x) => !SOURCE_ONLY.test(x.trim())).join(" ").trim();
+    return said && led !== s ? said[0].toUpperCase() + said.slice(1) : said;
+  };
   const marksOf = (ms) => (ms || []).map((m) => `<span class="mark" style="left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;height:${m.h * 100}%"></span>`).join("");
   // `frame`: the picture the marks were measured on, when it is another one (a "before" picture
   // carries the "after" one's marks); they stay hidden, on the card and in the gallery, until
@@ -5223,8 +5253,15 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   const figure = (s, label, frame) => s.no ? `<div id="no-${esc(s.no[0].id)}-${s.no[1]}">${subTag(...s.no)}${plainFigure(s, label, frame)}</div>` : plainFigure(s, label, frame);
   // A caption that only repeats its stage ("Before" under Before) is left out, never said twice.
   const bare = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-  const captionBeside = (caption, label) => label && bare(caption) === bare(label) ? "" : caption || "";
-  const plainFigure = (s, label, frame) => `<figure class="shot" data-zoom="${esc(s.asset)}"${s.marks?.length ? ` data-marks="${esc(JSON.stringify(s.marks))}"` : ""}${s.marks?.length && frame ? ` data-frame="${esc(frame)}"` : ""}>${s.marks?.length ? `<div class="pic"><div class="canvas"><img alt="${esc(s.caption)}" data-asset="${esc(s.asset)}" />${marksOf(s.marks)}</div></div>` : `<img alt="${esc(s.caption)}" data-asset="${esc(s.asset)}" />`}${label || s.caption || fromOf(s) ? `<figcaption>${label ? `<b>${esc(label)}</b> ` : ""}${esc(captionBeside(s.caption, label))}${fromOf(s) ? `<span class="hint" style="display:block;margin:0">${esc(fromOf(s))}</span>` : ""}</figcaption>` : ""}</figure>`;
+  // So is a lead-in that repeats it ("After: the list" under After).
+  const captionBeside = (caption, label) => {
+    const c = captionText(caption), l = String(label || "");
+    if (!l) return c;
+    if (bare(c) === bare(l)) return "";
+    const m = c.slice(0, l.length).toLowerCase() === l.toLowerCase() && /^\s*[:—–-]\s*(.+)/.exec(c.slice(l.length));
+    return m ? m[1][0].toUpperCase() + m[1].slice(1) : c;
+  };
+  const plainFigure = (s, label, frame) => `<figure class="shot" data-zoom="${esc(s.asset)}"${s.marks?.length ? ` data-marks="${esc(JSON.stringify(s.marks))}"` : ""}${s.marks?.length && frame ? ` data-frame="${esc(frame)}"` : ""}>${s.marks?.length ? `<div class="pic"><div class="canvas"><img alt="${esc(captionText(s.caption))}" data-asset="${esc(s.asset)}" />${marksOf(s.marks)}</div></div>` : `<img alt="${esc(captionText(s.caption))}" data-asset="${esc(s.asset)}" />`}<figcaption><span class="cap">${label ? `<b>${esc(label)}</b> ` : ""}${esc(captionBeside(s.caption, label))}</span>${fromIcon(s)}</figcaption></figure>`;
   // The agent's questions as a form, in four parts and nothing else: what it is about (the
   // agent's text), each question, its options, and the one Design Desk recommends. A question
   // nobody answers is left to Design Desk, which takes its recommendation.
@@ -5607,7 +5644,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     const of = (pair, stage) => list.find((x) => x.stage === stage && String(x.pair) === pair) || null;
     const flags = (...xs) => ({ unchanged: xs.some((x) => x?.unchanged === true), new: xs.some((x) => x?.new === true) });
     return [...pairs.map((pair) => ({ key: pair, name: pair, before: of(pair, "before"), after: of(pair, "after"), ...flags(of(pair, "after"), of(pair, "before")) })),
-      ...list.filter((x) => (!x.stage || (!x.pair && x.stage !== "diff")) && x.asset).map((x, i) => ({ key: String(x.asset), name: String(x.caption || "").trim().slice(0, 120) || `Screen ${i + 1}`, before: null, after: x, ...flags(x) }))];
+      ...list.filter((x) => (!x.stage || (!x.pair && x.stage !== "diff")) && x.asset).map((x, i) => ({ key: String(x.asset), name: captionText(x.caption).slice(0, 120) || `Screen ${i + 1}`, before: null, after: x, ...flags(x) }))];
   }
   // The changes to look at: every one but those that look the same as before.
   const changesToLook = (c) => changesOf(c).filter((x) => !x.unchanged);
