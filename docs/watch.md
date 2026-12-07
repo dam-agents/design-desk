@@ -365,7 +365,8 @@ cites them; adding the repository to `repos` is the operator's call.
 - The card says what a person can now **do or see**, not what the code does, and passes the
   `explain` skill's own check (Before you hand it over).
 - Every section has a source or says it has none; no invented reason.
-- Every screen was looked at, shows the change, and has a caption.
+- Every screen was looked at, shows the change, and has a caption that says what it shows, never
+  where it came from or its stage.
 - `attention` says whether a designer should look at it, with its reasons.
 - No internal identifiers beyond the PR link and another card's number (`<card>`,
   [desk.md](desk.md) → Links to an item): no file paths in `what` and `why` (a path may

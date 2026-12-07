@@ -5504,18 +5504,21 @@ const drawnChanges = { ...threeChanges, id: "P-9", title: "Pinned sessions",
   screens: [{ asset: "S-tb", stage: "before", pair: "Left nav", source: "rebuild", caption: "Before: the nav had no Pinned list. An AI drawing from the code before the change, not a real screen" },
     { asset: "S-ta", stage: "after", pair: "Left nav", source: "rebuild", caption: "AI rebuild from the change's code: the nav, with Pinned above Sessions.", marks: [{ x: 0, y: 0.9, w: 1, h: 0.1 }] },
     { asset: "S-t1", source: "rebuild", caption: "After: a session's menu with Pin session first. An AI drawing from the code, not a real screen" },
-    { asset: "S-t2", source: "pr", caption: "The usage page" }] };
+    { asset: "S-t2", source: "pr", caption: "The usage page" }, { asset: "S-w", source: "instance", caption: "Real screen, taken on the live product. The usage chart, a year wide." }] };
+const wideShot = { contentType: "image/svg+xml", encoding: "utf8", data: `<svg xmlns="http://www.w3.org/2000/svg" width="3200" height="400"><rect width="3200" height="400" fill="#c63"/></svg>` };
 const DRAWN_DESK = (me) => REVIEW_DESK(me, [drawnChanges]).replace("const answer = path ===",
   `if (path.startsWith("/api/assets/S-t")) return json(${JSON.stringify(tallShot)});
+  if (path === "/api/assets/S-w") return json(${JSON.stringify(wideShot)});
   const answer = path ===`);
 test("a change's tall picture shows whole in its tile and its dialog; where it came from is one icon, never in the caption", (t) => open(t, DRAWN_DESK(HEAD_ME), async (desk) => {
   await desk.setViewportSize({ width: 1400, height: 900 });
   await desk.waitForSelector("#list");
   await desk.evaluate(() => { location.hash = "#P-9"; });
   await desk.waitForSelector("#detail .chg-tiles");
-  assert.deepEqual(await desk.locator("#detail .chg-tiles .elname").allTextContents(), ["Left nav", "After: a session's menu with Pin session first.", "The usage page"], "a name never says where its picture came from");
+  assert.deepEqual(await desk.locator("#detail .chg-tiles .elname").allTextContents(), ["Left nav", "After: a session's menu with Pin session first.", "The usage page", "The usage chart, a year wide."], "a name never says where its picture came from");
   await desk.waitForFunction(() => [...document.querySelectorAll("#detail .chg-tiles img")].every((i) => i.naturalHeight));
-  assert.deepEqual(await desk.$$eval("#detail .chg-tiles img", (xs) => [...new Set(xs.map((i) => getComputedStyle(i).objectFit))]), ["contain"], "a tile fits its picture, never crops it");
+  assert.deepEqual(await desk.$$eval("#detail .chg-tiles img", (xs) => [...new Set(xs.map((i) => { const b = i.getBoundingClientRect(), t = i.closest(".elpic").getBoundingClientRect();
+    return getComputedStyle(i).objectFit === "contain" && b.top >= t.top && b.bottom <= t.bottom && b.left >= t.left && b.right <= t.right; }))]), [true], "a tile fits its picture inside its box, tall or wide, never crops it");
   // Whole: the picture keeps its shape, inside its figure and the window, and its outline scales with it.
   const whole = () => desk.$$eval("#element-dialog .cv-col .shot", (fs) => fs.map((f) => {
     const i = f.querySelector("img").getBoundingClientRect(), b = f.getBoundingClientRect(), c = f.querySelector(".canvas")?.getBoundingClientRect(), m = f.querySelector(".mark");
@@ -5540,6 +5543,29 @@ test("a change's tall picture shows whole in its tile and its dialog; where it c
   await desk.waitForFunction(() => document.querySelector("#element-dialog .elbar h2")?.textContent === "The usage page");
   assert.equal(await desk.$eval("#element-dialog .src-ico", (x) => x.dataset.tip || x.title), "Screenshot from the pull request");
   assert.equal(await desk.textContent("#element-dialog .cv-col figcaption .cap"), "The usage page", "a caption that names no source stays as it is");
+  await desk.click('#element-dialog [data-chg-nav="1"]');
+  await desk.waitForFunction(() => document.querySelector("#element-dialog .elbar h2")?.textContent === "The usage chart, a year wide." && document.querySelector("#element-dialog .cv-col img")?.naturalHeight);
+  assert.deepEqual(await whole(), [{ whole: true, inside: true, fits: true, canvas: null, mark: null }], "a wide screen too");
+  assert.equal(await desk.$eval("#element-dialog .src-ico", (x) => x.dataset.tip || x.title), "Real screen, taken on the live product");
+}));
+
+// A slide's caption leaves out where its picture came from, as a change's does; its icon says it, and
+// the comments on it stay on the label as stored (docs/desk-page.md → Where a picture came from).
+const rawCap = "After: a session's menu with Pin session first. An AI drawing from the code, not a real screen";
+const DRAWN_SLIDES = SLIDES.replace(/const cards = \[[\s\S]*?\n\];/, `const cards = ${JSON.stringify([{ id: "C-8", kind: "change", title: "Pinned sessions", source: { pr: 12 }, agenda: { status: "queued", by: { email: "d@example.com" }, at: "2026-12-01T10:00:00Z", brief: "Look." },
+  screens: [{ asset: "A-9", source: "rebuild", caption: rawCap }],
+  threads: [{ id: "T-1", kind: "comment", state: "open", anchor: { variant: null, asset: "A-9", selector: null, label: rawCap }, messages: [{ by: { email: "d@example.com" }, at: "2026-12-01T10:00:00Z", text: "Pin goes last." }] }] }])};`);
+test("a slide's caption leaves out where its picture came from; its icon says it; its comments stay on it", (t) => open(t, DRAWN_SLIDES, async (desk) => {
+  assert.notEqual(DRAWN_SLIDES, SLIDES, "the slide's card is in place");
+  await desk.goto(desk.url().replace(/#.*$/, "") + "#presentation");
+  await desk.reload();
+  await desk.click('#detail [data-present="0"]');
+  await desk.waitForSelector("#present .pcap .src-ico");
+  assert.equal(await desk.textContent("#present .pcap"), "After: a session's menu with Pin session first.");
+  assert.equal(await desk.$eval("#present .pcap .src-ico", (x) => x.dataset.tip || x.title), "AI drawing from the code, not a real screen");
+  assert.equal(await desk.$eval("#present .pthumb", (x) => x.dataset.tip || x.title), "After: a session's menu with Pin session first.");
+  assert.match(await desk.textContent("#present #pside"), /Pin goes last\./, "a comment anchored to the stored label still shows");
+  assert.equal(await desk.getAttribute("#pc-text", "placeholder"), "Comment on After: a session's menu with Pin session first.…");
 }));
 
 test("a change's tile marks how far the viewer got; Looks good moves on, the last opens Submit feedback in the dialog, Approve picked", (t) => open(t, CHANGES_DESK(HEAD_ME), async (desk) => {

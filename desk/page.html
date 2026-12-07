@@ -1168,7 +1168,7 @@
   #present .pstage :is(img) { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   #present .pstage iframe, #present .ppic:has(iframe) { width: 100%; height: 100%; border: 0; display: block; }
   #present .ppic { width: 100%; height: 100%; display: grid; place-items: center; }
-  #present .pcap { font-size: var(--fs-meta); color: var(--muted); }
+  #present .pcap { font-size: var(--fs-meta); color: var(--muted); } #present .pcap .src-ico { margin-left: 8px; vertical-align: middle; }
   #present .pnote { background: var(--panel); color: var(--ink); padding: 24px; place-items: start; } #present .pnote ul { margin: 0; padding-left: 20px; font-size: 18px; } #present .pnote li { margin-bottom: 8px; }
   #present .pside { border-left: 1px solid var(--line); padding: 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
   #present .pside .pc { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 8px; font-size: var(--fs-ui); } #present .pside .pc.done { opacity: .55; } #present .pside .pc p { margin: 0 0 4px; }
@@ -5103,14 +5103,14 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
         F.push({ group, label: v.name, asset: v.asset, variant: v.id, start: v.id === pick?.id });
         for (const e of elementsOf(v)) F.push({ group, label: e.name, variant: v.id, selector: e.selector || null, asset: e.shot || (e.derived ? e.asset : null), pic: e.shot ? null : elementPic(v, e), tag: CHANGE[e.change]?.[0] || "" });
       }
-      for (const x of (card.screens || []).filter((x) => !x.source || x.source === "person")) F.push({ group: "Asked", label: x.caption || "Their picture", asset: x.asset });
+      for (const x of (card.screens || []).filter((x) => !x.source || x.source === "person")) F.push({ group: "Asked", label: x.caption || "Their picture", asset: x.asset, src: x });
     } else if (card.kind === "change") {
-      for (const x of card.screens || []) F.push({ group: x.pair || "Screens", label: x.stage ? `${x.pair || "Screen"} · ${STAGE[x.stage] || x.stage}` : x.caption || "Screen", asset: x.asset });
+      for (const x of card.screens || []) F.push({ group: x.pair || "Screens", label: x.stage ? `${x.pair || "Screen"} · ${STAGE[x.stage] || x.stage}` : x.caption || "Screen", asset: x.asset, src: x });
       for (const e of (card.elements || []).map((id) => S.cards.find((x) => x.id === id)).filter(Boolean)) F.push({ group: "Parts", label: e.title, ...(e.screens?.[0]?.asset || e.sheet ? { asset: e.screens?.[0]?.asset || e.sheet } : { text: ["No picture of it yet."] }) });
     } else if (card.kind === "issue") {
-      for (const x of card.screens || []) F.push({ group: "Now", label: x.caption || "Now", asset: x.asset });
-      for (const x of card.sketches || []) F.push({ group: "Could look", label: x.caption || "Sketch", asset: x.asset, tag: "Sketch" });
-    } else F.push(...(card.kind === "element" && card.sheet ? [{ group: "", label: card.title, asset: card.sheet }] : (card.screens || []).map((x) => ({ group: "", label: x.caption || card.title, asset: x.asset }))));
+      for (const x of card.screens || []) F.push({ group: "Now", label: x.caption || "Now", asset: x.asset, src: x });
+      for (const x of card.sketches || []) F.push({ group: "Could look", label: x.caption || "Sketch", asset: x.asset, tag: "Sketch", src: { source: "sketch", ...x } });
+    } else F.push(...(card.kind === "element" && card.sheet ? [{ group: "", label: card.title, asset: card.sheet }] : (card.screens || []).map((x) => ({ group: "", label: x.caption || card.title, asset: x.asset, src: x }))));
     // What the pictures cannot show, as one card of short lines at the end.
     const lines = [...(card.kind === "issue" ? card.needs || [] : []), ...(card.triage?.cannot || []), ...(card.impact?.behind?.text ? [card.impact.behind.text] : [])];
     if (lines.length) F.push({ group: "Not in the pictures", label: "Not in the pictures", text: lines });
@@ -5121,6 +5121,9 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
   const frameAnchor = (f) => ({ variant: f.variant || null, asset: f.asset || null, selector: f.selector || null, label: (f.label || "").slice(0, 120) });
   const anchorKey = (a) => [a.variant || "", a.asset || "", a.selector || "", (a.label || "").slice(0, 120)].join("\u0000");
   const frameKey = (f) => anchorKey(frameAnchor(f));
+  // What a picture's label says on the slide: its caption without where it came from, which its
+  // icon says (docs/desk-page.md → Where a picture came from). The label as stored stays its anchor.
+  const frameName = (f) => (f.src ? captionText(f.label) : f.label) || f.label;
   // The comments on one picture: those anchored to all of it (its option, picture, part and name).
   const frameThreads = (card, f) => (card.threads || []).filter((th) => th.kind !== "asks" && th.anchor?.label && anchorKey(th.anchor) === frameKey(f));
   // A picture's place: an image or a page, loaded once it is in the page.
@@ -5148,10 +5151,10 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     ov.querySelector('[data-pstep="1"]').disabled = P.n === S.agenda.length - 1 && P.f >= P.frames.length - 1;
     const stage = $("#pstage"), side = $("#pside");
     if (!f) { stage.innerHTML = `<div class="pnote hint">Nothing drawn yet.</div>`; side.innerHTML = ""; return; }
-    stage.innerHTML = `${picBox(f)}<div class="pcap">${esc(f.label)}${f.tag ? ` <span class="chip">${esc(f.tag)}</span>` : ""}</div>`;
+    stage.innerHTML = `${picBox(f)}<div class="pcap">${esc(frameName(f))}${f.tag ? ` <span class="chip">${esc(f.tag)}</span>` : ""}${f.src ? fromIcon(f.src) : ""}</div>`;
     const ths = f.text ? [] : frameThreads(card, f);
     side.innerHTML = f.text ? "" : `${ths.map((th) => `<div class="pc${th.state === "resolved" ? " done" : ""}">${th.messages.map((m) => `<p><b>${esc(noteBy(m.by) || "someone")}</b> ${esc(m.text)}</p>`).join("")}</div>`).join("")}
-      ${can("comment") ? `<textarea id="pc-text" placeholder="Comment on ${esc(f.label)}…" aria-label="Comment on ${esc(f.label)}"></textarea><button class="btn small primary" data-pcomment>Comment</button>` : ""}`;
+      ${can("comment") ? `<textarea id="pc-text" placeholder="Comment on ${esc(frameName(f))}…" aria-label="Comment on ${esc(frameName(f))}"></textarea><button class="btn small primary" data-pcomment>Comment</button>` : ""}`;
     await loadSlidePics(stage);
   }
   async function present(i = 0, frame = null) {
@@ -5172,7 +5175,7 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
         <button class="btn small" data-pbrief aria-pressed="${P.brief}" title="What we decide">ⓘ</button>${markButton(items[n])}<button class="btn small" data-pstep="-1" aria-label="Previous picture">←</button><button class="btn small" data-pstep="1" aria-label="Next picture">→</button></div>
       ${P.brief ? `<div class="pbrief">${md(card.agenda?.brief || "Design Desk is writing a short brief.", card)}</div>` : ""}
       <div class="pmain"><div id="pstage" class="pstage"></div><aside id="pside" class="pside" aria-label="Comments"></aside></div>
-      <div class="pstrip">${groups.map((g) => `<div class="pgroup">${g ? `<span class="pg">${esc(g)}</span>` : ""}<div class="pthumbs">${P.frames.map((f, k) => f.group !== g ? "" : `<button class="pthumb" data-pframe="${k}" title="${esc(f.label)}">${f.text ? `<span class="ptext">≡</span>` : picBox(f)}${(() => { const c = frameThreads(card, f).filter((th) => th.state !== "resolved").length; return c ? `<span class="pcount">${c}</span>` : ""; })()}</button>`).join("")}</div></div>`).join("")}</div>`;
+      <div class="pstrip">${groups.map((g) => `<div class="pgroup">${g ? `<span class="pg">${esc(g)}</span>` : ""}<div class="pthumbs">${P.frames.map((f, k) => f.group !== g ? "" : `<button class="pthumb" data-pframe="${k}" title="${esc(frameName(f))}">${f.text ? `<span class="ptext">≡</span>` : picBox(f)}${(() => { const c = frameThreads(card, f).filter((th) => th.state !== "resolved").length; return c ? `<span class="pcount">${c}</span>` : ""; })()}</button>`).join("")}</div></div>`).join("")}</div>`;
     await drawFrame();
     await loadSlidePics(ov.querySelector(".pstrip"));
   }

@@ -395,8 +395,9 @@ worklist does not need it; what a run does on the Desk is in [desk.md](desk.md).
   a real screen, a prototype, an AI drawing, an AI sketch, a test, or not recorded), its sentence
   the icon's tooltip and name. The caption says only what the picture shows: a sentence or a lead-in
   that only says where it came from ("An AI drawing from the code, not a real screen", "AI rebuild
-  from the code: …"), and one that repeats its stage ("After: …" under After), are left out, from
-  a change's name too (`captionText`, `captionBeside`).
+  from the code: …") are left out, from a change's name and a slide's caption too (`captionText`), and
+  under **Before** or **After** a lead-in that repeats it ("After: …", `captionBeside`). A slide shows
+  the same icon by its caption; its comments stay on the label as stored.
 - **Differences from Figma on a change** ([desk.md](desk.md) → Reviews): for whoever may mark it
   handled, with the Figma switch on, on an open pull request, the differences of its `figma_check`
   that name this change (`change`) and are still in the table sit above the box: **n differences from

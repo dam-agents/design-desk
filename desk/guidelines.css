@@ -1155,7 +1155,7 @@
   #present .pstage :is(img) { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   #present .pstage iframe, #present .ppic:has(iframe) { width: 100%; height: 100%; border: 0; display: block; }
   #present .ppic { width: 100%; height: 100%; display: grid; place-items: center; }
-  #present .pcap { font-size: var(--fs-meta); color: var(--muted); }
+  #present .pcap { font-size: var(--fs-meta); color: var(--muted); } #present .pcap .src-ico { margin-left: 8px; vertical-align: middle; }
   #present .pnote { background: var(--panel); color: var(--ink); padding: 24px; place-items: start; } #present .pnote ul { margin: 0; padding-left: 20px; font-size: 18px; } #present .pnote li { margin-bottom: 8px; }
   #present .pside { border-left: 1px solid var(--line); padding: 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
   #present .pside .pc { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 8px; font-size: var(--fs-ui); } #present .pside .pc.done { opacity: .55; } #present .pside .pc p { margin: 0 0 4px; }
