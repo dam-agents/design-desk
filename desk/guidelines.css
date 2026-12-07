@@ -396,7 +396,7 @@
   /* Changes as tiles (docs/desk-page.md → Changes): an option's All elements, on the same canvas. */
   .chg-canvas { padding: 16px; border-radius: var(--radius); background: var(--canvas) radial-gradient(circle, var(--dot) 1px, transparent 1.4px) 0 0 / 18px 18px; }
   .chg-tiles .elname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.8em; }
-  .chg-tiles .elpic { background: var(--bg); } .chg-tiles .elpic img { object-fit: cover; object-position: top; }
+  .chg-tiles .elpic { background: var(--bg); }
   .chg-tiles .elpic .ono { position: absolute; top: 8px; left: 8px; margin: 0; background: var(--ink); }
   .chip.todo { background: none; border: 1px dashed var(--line); }
   .chg-tile[data-m="ok"] { border-color: color-mix(in srgb, var(--approved) 45%, var(--line)); } .chg-tile[data-m="changes"] { border-color: color-mix(in srgb, var(--waiting) 45%, var(--line)); } .chip.warn-line { background: none; border: 1px solid var(--warn); color: var(--warn); }
@@ -414,6 +414,15 @@
   .cv-pair { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 12px; } .cv-pair[style*="--cols:1"] { max-width: 760px; }
   .cv-lab { font-size: var(--fs-micro); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
   .cv-col .shot { margin: 0; }
+  /* A change's picture shows whole: as wide as its column allows and as tall as the window does,
+     never cut; its outlines scale with it (docs/desk-page.md → Changes). */
+  #element-dialog .cv-col .shot { --cv-h: max(240px, calc(100vh - 340px)); background: var(--soft); }
+  #element-dialog .cv-col .shot > img { width: 100%; height: auto; min-height: 0; max-height: var(--cv-h); object-fit: contain; }
+  #element-dialog .cv-col .shot .pic { max-height: none; overflow: visible; }
+  /* A picture with outlines: its canvas is the picture's own shape (--ar, set as it loads), so they stay on their spots. */
+  #element-dialog .cv-col .shot .canvas { width: min(100%, calc(var(--cv-h) * var(--ar, 1))); margin: 0 auto; }
+  #element-dialog .cv-col .shot .canvas img { width: 100%; }
+  #element-dialog .cv-col .shot figcaption { background: var(--panel); }
   .chg-foot { display: grid; gap: 8px; padding: 16px; background: var(--soft); border-top: 1px solid var(--line); } .chg-foot .dbub { background: var(--warn-soft); }
   .chg-foot textarea { background: var(--panel); }
   .chg-foot .bar { display: flex; gap: 8px; align-items: center; } .chg-foot .bar .grow { flex: 1; }
@@ -599,7 +608,8 @@
   @media (max-width: 640px) { .shots.stages { grid-template-columns: 1fr; } .shot-gap { display: none; } }
   .shot { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); cursor: zoom-in; }
   .shot img { display: block; width: 100%; min-height: 120px; background: var(--soft); object-fit: cover; object-position: top; max-height: var(--shot-h); }
-  .shot figcaption { padding: 8px 12px; font-size: var(--fs-meta); color: var(--muted); }
+  .shot figcaption { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; font-size: var(--fs-meta); color: var(--muted); } .shot figcaption .cap { flex: 1; min-width: 0; }
+  .src-ico { flex: none; display: inline-flex; margin-left: auto; color: var(--muted); cursor: help; } .src-ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   /* The design catalog: one part in each state, a picture of it alone beside what it covers. */
   .catalog { margin: 0 0 16px; } .catalog h4 { margin: 8px 0; font-size: var(--fs-ui); }
   .catalog ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--shot-w) * 1.6)), 1fr)); gap: 12px; }

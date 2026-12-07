@@ -5520,19 +5520,21 @@ test("a change's tall picture shows whole in its tile and its dialog; where it c
   const whole = () => desk.$$eval("#element-dialog .cv-col .shot", (fs) => fs.map((f) => {
     const i = f.querySelector("img").getBoundingClientRect(), b = f.getBoundingClientRect(), c = f.querySelector(".canvas")?.getBoundingClientRect(), m = f.querySelector(".mark");
     const mk = m && getComputedStyle(m), mt = m ? m.getBoundingClientRect().top + parseFloat(mk.marginTop) * -1 : null;
-    return { ratio: Math.round(i.height / i.width), inside: i.top >= b.top - 1 && i.bottom <= b.bottom + 1 && i.left >= b.left - 1 && i.right <= b.right + 1, fits: i.height <= innerHeight,
+    const img = f.querySelector("img"), nat = img.naturalHeight / img.naturalWidth;
+    // Whole: the box keeps the picture's shape, or the picture is fit inside it.
+    return { whole: getComputedStyle(img).objectFit === "contain" || Math.abs(i.height / i.width - nat) < 0.1, inside: i.top >= b.top - 1 && i.bottom <= b.bottom + 1 && i.left >= b.left - 1 && i.right <= b.right + 1, fits: i.height <= innerHeight,
       canvas: c ? Math.abs(c.width - i.width) < 2 && Math.abs(c.height - i.height) < 2 : null, mark: m ? Math.round((mt - i.top) / i.height * 10) / 10 : null };
   }));
   await desk.click('#detail [data-chg-open="Left nav"]');
   await desk.waitForFunction(() => [...document.querySelectorAll("#element-dialog .cv-col img")].length === 2 && [...document.querySelectorAll("#element-dialog .cv-col img")].every((i) => i.naturalHeight));
-  assert.deepEqual(await whole(), [{ ratio: 8, inside: true, fits: true, canvas: null, mark: null }, { ratio: 8, inside: true, fits: true, canvas: true, mark: 0.9 }]);
+  assert.deepEqual(await whole(), [{ whole: true, inside: true, fits: true, canvas: null, mark: null }, { whole: true, inside: true, fits: true, canvas: true, mark: 0.9 }]);
   assert.deepEqual(await desk.locator("#element-dialog .cv-col figcaption .cap").allTextContents(), ["The nav had no Pinned list.", "The nav, with Pinned above Sessions."], "no stage said twice, no source in the words");
   assert.deepEqual(await desk.$$eval("#element-dialog .cv-col .src-ico", (xs) => xs.map((x) => [x.dataset.src, x.dataset.tip || x.getAttribute("title"), x.getAttribute("aria-label")])),
     [["rebuild", "AI drawing from the code, not a real screen", "AI drawing from the code, not a real screen"], ["rebuild", "AI drawing from the code, not a real screen", "AI drawing from the code, not a real screen"]], "one icon a picture, its sentence the tooltip");
   assert.doesNotMatch(await desk.textContent("#element-dialog .cv-pair"), /not a real screen/, "the sentence is never text on the page");
   await desk.click('#element-dialog [data-chg-nav="1"]');
   await desk.waitForFunction(() => document.querySelector("#element-dialog .cv-col img")?.naturalHeight && document.querySelectorAll("#element-dialog .cv-col").length === 1);
-  assert.deepEqual(await whole(), [{ ratio: 8, inside: true, fits: true, canvas: null, mark: null }], "a lone tall screen too");
+  assert.deepEqual(await whole(), [{ whole: true, inside: true, fits: true, canvas: null, mark: null }], "a lone tall screen too");
   assert.equal(await desk.textContent("#element-dialog .cv-col figcaption .cap"), "A session's menu with Pin session first.");
   await desk.click('#element-dialog [data-chg-nav="1"]');
   await desk.waitForFunction(() => document.querySelector("#element-dialog .elbar h2")?.textContent === "The usage page");

@@ -429,10 +429,12 @@
   .cv-col .shot { margin: 0; }
   /* A change's picture shows whole: as wide as its column allows and as tall as the window does,
      never cut; its outlines scale with it (docs/desk-page.md → Changes). */
-  #element-dialog .cv-col .shot { background: var(--soft); }
-  #element-dialog .cv-col .shot img { width: auto; max-width: 100%; height: auto; min-height: 0; max-height: max(240px, calc(100vh - 340px)); object-fit: contain; margin: 0 auto; }
+  #element-dialog .cv-col .shot { --cv-h: max(240px, calc(100vh - 340px)); background: var(--soft); }
+  #element-dialog .cv-col .shot > img { width: 100%; height: auto; min-height: 0; max-height: var(--cv-h); object-fit: contain; }
   #element-dialog .cv-col .shot .pic { max-height: none; overflow: visible; }
-  #element-dialog .cv-col .shot .canvas { width: fit-content; max-width: 100%; margin: 0 auto; }
+  /* A picture with outlines: its canvas is the picture's own shape (--ar, set as it loads), so they stay on their spots. */
+  #element-dialog .cv-col .shot .canvas { width: min(100%, calc(var(--cv-h) * var(--ar, 1))); margin: 0 auto; }
+  #element-dialog .cv-col .shot .canvas img { width: 100%; }
   #element-dialog .cv-col .shot figcaption { background: var(--panel); }
   .chg-foot { display: grid; gap: 8px; padding: 16px; background: var(--soft); border-top: 1px solid var(--line); } .chg-foot .dbub { background: var(--warn-soft); }
   .chg-foot textarea { background: var(--panel); }
@@ -8735,6 +8737,9 @@ ${full(`<li>The first live prototype: up to an hour; later ones are faster.</li>
     }
     for (const img of root.querySelectorAll("img[data-asset]")) {
       if (img.src) continue;
+      // A canvas takes its picture's shape, so a picture fit to the window keeps its outlines on their spots.
+      const cv = img.parentElement?.classList.contains("canvas") ? img.parentElement : null;
+      if (cv) img.addEventListener("load", () => { if (img.naturalHeight) cv.style.setProperty("--ar", String(img.naturalWidth / img.naturalHeight)); }, { once: true });
       try { img.src = dataUrl(await asset(img.dataset.asset)); } catch {}
     }
     await checkFrames();
