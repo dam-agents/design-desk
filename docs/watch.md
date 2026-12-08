@@ -51,10 +51,11 @@ steps say; the decision notes of step 4 are always yours to read.
       rules, one step per changed area, `source: "rebuild"`, and write the shot list on the
       card so a person can add real screenshots.
    Every screen carries its `source` (`pr`, `instance`, `rebuild`); people's own are
-   `person`. The page says it under each picture — a screenshot from the pull request or
+   `person`. The page shows it as an icon by each picture — a screenshot from the pull request or
    the issue (`issue`), a real screen (`instance`, `prototype`), an AI drawing or sketch
    (`rebuild`, `sketch`, never a real screen), a test's (`test`) — and "not recorded"
-   when it is missing, so never leave it out.
+   when it is missing, so never leave it out. The caption says what the picture shows, never
+   where it came from or its stage ([desk-page.md](desk-page.md) → Where a picture came from).
    Look at every screen before you use it (Read the image): a sign-in page, an error or
    an empty frame is not a screen of the change.
 7. **Write the card** with the `explain` skill, which says how every text here reads. The
@@ -364,7 +365,8 @@ cites them; adding the repository to `repos` is the operator's call.
 - The card says what a person can now **do or see**, not what the code does, and passes the
   `explain` skill's own check (Before you hand it over).
 - Every section has a source or says it has none; no invented reason.
-- Every screen was looked at, shows the change, and has a caption.
+- Every screen was looked at, shows the change, and has a caption that says what it shows, never
+  where it came from or its stage.
 - `attention` says whether a designer should look at it, with its reasons.
 - No internal identifiers beyond the PR link and another card's number (`<card>`,
   [desk.md](desk.md) → Links to an item): no file paths in `what` and `why` (a path may
